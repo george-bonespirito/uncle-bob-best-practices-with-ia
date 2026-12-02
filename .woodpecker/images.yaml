@@ -1,7 +1,8 @@
 # Build e publicação das imagens dev e qa (ADR docs/adr/0006), sem daemon
-# Docker (Buildah). Dispara em push na main que mude a toolchain: images/**, os
-# descritores de build do Gradle ou o catálogo de versões. Tag = CI_COMMIT_SHA
-# (e `latest`, para o default do ARG DEV_IMAGE da imagem qa).
+# Docker (Buildah). Dispara em push na main que mude a toolchain (build +
+# publish) e em pull_request com os mesmos path filters (só build, para provar
+# que as imagens constroem antes do merge). Tag = CI_COMMIT_SHA (e `latest`,
+# para o default do ARG DEV_IMAGE da imagem qa).
 #
 # Secrets (Woodpecker, via from_secret — nunca em arquivo):
 #   - ghcr_user  → username do GitHub do dono do pacote
@@ -34,8 +35,28 @@ when:
         - app/build.gradle.kts
         - app/*/build.gradle.kts
         - app/gradle/libs.versions.toml
+  - event: pull_request
+    path:
+      include:
+        - images/**
+        - app/settings.gradle.kts
+        - app/build.gradle.kts
+        - app/*/build.gradle.kts
+        - app/gradle/libs.versions.toml
 
 steps:
+  # PR: só build (prova que as imagens constroem), sem login, sem push e sem
+  # prove-contract. As duas imagens no mesmo step para a qa enxergar a dev
+  # recém-construída (tag local, sem registry).
+  - name: build-images-pr
+    image: quay.io/buildah/stable:v1.46.1
+    commands:
+      - buildah bud --layers -t uncle-bob-dev:pr-check -f images/dev/Dockerfile .
+      - buildah bud --layers -t uncle-bob-qa:pr-check --build-arg DEV_IMAGE=uncle-bob-dev:pr-check -f images/qa/Dockerfile .
+    when:
+      - event: pull_request
+
+  # Push main: build + login + push (inalterado).
   - name: build-dev
     image: quay.io/buildah/stable:v1.46.1
     environment:
@@ -49,6 +70,9 @@ steps:
       - buildah bud --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest -f images/dev/Dockerfile .
       - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
       - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest
+    when:
+      - event: push
+        branch: main
 
   - name: build-qa
     image: quay.io/buildah/stable:v1.46.1
@@ -63,6 +87,9 @@ steps:
       - buildah bud --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest --build-arg DEV_IMAGE=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -f images/qa/Dockerfile .
       - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
       - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest
+    when:
+      - event: push
+        branch: main
 
   # O step `prove-contract` roda como uid 1000 (USER dev da imagem) sobre o
   # workspace que o Woodpecker clonou. Se o clone gravar como root, o Gradle
@@ -72,9 +99,15 @@ steps:
     image: alpine:3.20
     commands:
       - chown -R 1000:1000 .
+    when:
+      - event: push
+        branch: main
 
   - name: prove-contract
     image: *dev_image
     directory: app
     commands:
       - ./gradlew check --offline --no-daemon
+    when:
+      - event: push
+        branch: main
