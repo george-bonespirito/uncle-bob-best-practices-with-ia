@@ -15,9 +15,9 @@
 # estourou o Metaspace com o teto em 160m. O Architect mediu cerca de 2,2 GiB
 # de RSS com Metaspace em 512m. O teto passa a ser o do step, não o do JVM:
 # requests 2560Mi, limit 3Gi. Daemon -Xmx512m, sem teto de Metaspace, 1 worker,
-# Kotlin in-process, um fork de teste sem teto de heap. O devops.infra-000100
-# reporta LimitRange de 4Gi; a confirmação de que 3Gi cabe no nó está em
-# devops.app-000002. Não li o cluster.
+# Kotlin in-process, um fork de teste sem teto de heap. O devops.infra-000101
+# confirma que requests 2560Mi e limit 3Gi cabem (LimitRange default 4Gi,
+# sem max, um workflow por vez). Não li o cluster.
 #
 # Obs.: o disparo do webhook do Woodpecker é do devops.infra; este arquivo só
 # define o que roda quando o pipeline dispara.

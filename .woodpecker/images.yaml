@@ -12,21 +12,25 @@
 # prove-contract não expande variáveis de `environment`, só CI_* e globais,
 # então a âncora `dev_image` repete o owner.
 #
-# Builder: fork mantido do kaniko, osscontainertools/kaniko v1.29.2, sem
-# privileged. O Buildah neste runner monta overlay no contexto mesmo com vfs
-# e chroot (pipeline #15, exit 125). A imagem é a variante debug do mesmo
-# release, fixada pelo digest do índice: o executor não tem /bin/sh, e o
-# Woodpecker roda `commands` com shell. O devops.infra-000100 pede BuildKit
-# rootless (ADR-037). A própria ADR-037 reabre se houver fork mantido com
-# imagem pública fixável, e o Architect despachou esse fork. Se este runner
-# recusar o kaniko, o passo seguinte é o BuildKit, sem privileged.
+# Builder: fork osscontainertools/kaniko v1.29.2-debug, adotado pela ADR-037
+# do infra (devops.infra-000101, infra dd86dcd). Digest do índice. Sem
+# privileged e sem seccomp/AppArmor Unconfined: o 000101 testou o fork neste
+# runner com os perfis padrão. O BuildKit rootless fica de reserva. A
+# variante debug é o mesmo release: o executor não tem /bin/sh, e o
+# Woodpecker roda `commands` com shell. O Buildah neste runner monta overlay
+# no contexto mesmo com vfs e chroot (pipeline #15, exit 125).
 #
-# Memória: o step que constrói a dev roda o `check` no Dockerfile, e o
-# prove-contract repete o `check --offline`. Requests 2560Mi, limit 3Gi.
-# O Architect mediu cerca de 2,2 GiB de RSS. O devops.infra-000100 reporta
-# LimitRange de 4Gi; a confirmação de que 3Gi cabe no nó está em
-# devops.app-000002. Não li o cluster. O alvo `qa` reconstrói o estágio
-# `dev` (o kaniko não reaproveita a imagem local entre processos).
+# Calor: um sensor do nó marcou 82 °C (alerta em 85 °C). No PR o step constrói
+# só `--target=qa`: esse alvo inclui `cache` e `dev`, então o `check` do
+# estágio `cache` roda uma vez e prova os dois. Na main, `build-dev` e
+# `build-qa` usam `--cache=true` e o repo
+# ghcr.io/george-bonespirito/uncle-bob-cache, para o `build-qa` reaproveitar
+# a camada do `check`. O hit só aparece no push da main.
+#
+# Memória: requests 2560Mi, limit 3Gi. O Architect mediu cerca de 2,2 GiB de
+# RSS. O devops.infra-000101 confirma que 3Gi cabe (LimitRange default 4Gi,
+# sem max, um workflow por vez). Não li o cluster. O prove-contract repete o
+# `check --offline` depois da publicação.
 
 variables:
   - &ghcr_owner george-bonespirito
@@ -57,8 +61,8 @@ when:
         - app/gradle/ci-memory.init.gradle.kts
 
 steps:
-  # PR: constrói os dois alvos, sem login e sem push. O `qa` repete o estágio
-  # `dev`, inclusive o `check` do cache, porque não há registry no meio.
+  # PR: um alvo só, sem login e sem push. `qa` inclui `cache` e `dev`, então
+  # o `check` do estágio `cache` prova os dois sem rodar uma segunda vez.
   - name: build-images-pr
     image: *kaniko
     backend_options:
@@ -69,7 +73,6 @@ steps:
           limits:
             memory: 3Gi
     commands:
-      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=dev --no-push --destination=uncle-bob-dev:pr-check
       - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=qa --no-push --destination=uncle-bob-qa:pr-check
     when:
       - event: pull_request
@@ -92,7 +95,7 @@ steps:
     commands:
       - mkdir -p /kaniko/.docker
       - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > /kaniko/.docker/config.json; unset auth
-      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=dev --destination=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
+      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=dev --destination=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} --cache=true --cache-repo=ghcr.io/george-bonespirito/uncle-bob-cache
     when:
       - event: push
         branch: main
@@ -115,7 +118,7 @@ steps:
     commands:
       - mkdir -p /kaniko/.docker
       - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > /kaniko/.docker/config.json; unset auth
-      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=qa --destination=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
+      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=qa --destination=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA} --cache=true --cache-repo=ghcr.io/george-bonespirito/uncle-bob-cache
     when:
       - event: push
         branch: main
