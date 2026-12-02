@@ -26,9 +26,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && usermod -l dev ubuntu \
     && groupmod -n dev ubuntu \
-    && mkdir -p /opt/gradle-home \
-    && chown dev:dev /opt/gradle-home
+    && mkdir -p /opt/gradle-home /app \
+    && chown dev:dev /opt/gradle-home /app
 
+# WORKDIR em diretório que não existe cria /app como root. O COPY --chown
+# muda o dono do que copia, não do próprio /app. O gradle, como dev, grava
+# /app/.gradle (pipeline #32).
 ENV GRADLE_USER_HOME=/opt/gradle-home
 WORKDIR /app
 
@@ -56,8 +59,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/* \
     && usermod -l dev ubuntu \
-    && groupmod -n dev ubuntu
+    && groupmod -n dev ubuntu \
+    && mkdir -p /app \
+    && chown dev:dev /app
 
+# Mesmo motivo do estágio cache: /app precisa nascer do dev, para um
+# checkout gravável pelo uid 1000.
 ENV GRADLE_USER_HOME=/opt/gradle-home
 WORKDIR /app
 
