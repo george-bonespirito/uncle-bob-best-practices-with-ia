@@ -1,0 +1,72 @@
+# Dev e QA rodam no llm-server, em imagens especializadas; o MacBook sai
+
+A [ADR 0005](./0005-sessao-qa-adiada-e-roda-no-macbook.md) pôs o QA no MacBook porque ele era a única máquina com JVM, Gradle e Docker. Em 2026-12-02 o George tirou o MacBook da infraestrutura do projeto. A premissa que sustentava a 0005 deixou de existir, e com ela o único consumidor do loop `app/Dockerfile` + `app/compose.yaml` (issue #70 do tracker antigo).
+
+O que existe hoje, segundo os reports do `devops.infra` no agent-bus:
+
+- O OpenBot roda no k3s, no llm-server, namespace `openbot`, com JDK 21 e Gradle no pod. Um build real do uncle-bob já passou ali (ADR-036 do repo de infra, `devops.infra-000094`).
+- O pod do OpenBot não alcança a rede interna do cluster: Postgres, Kafka e Apicurio do cluster estão fora de alcance (ADR-036).
+- O cluster não tem Docker em lugar nenhum (ADR-011 do repo de infra). O Woodpecker roda com backend Kubernetes (ADR-026 do repo de infra).
+
+Issue: [#3](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/3).
+
+## Decisão
+
+**Build, teste e verificação de QA rodam no llm-server, em duas imagens especializadas: `dev` e `qa`.** Nenhuma máquina pessoal faz parte do caminho até o merge.
+
+**As imagens nascem neste repositório**, em `images/dev/Dockerfile` e `images/qa/Dockerfile`, e o dono é o DevOps do time (OpenBot). O Woodpecker as constrói sem daemon Docker e as publica no GHCR, ao lado da `ms-order`. Como elas rodam no llm-server (pod, recursos, Postgres ao lado) é decisão do `devops.infra`: o architect delega o quê, a infra decide o como.
+
+**`dev`** tem:
+
+- JDK 21 (Temurin) e o wrapper do Gradle 8.10.2 já baixado;
+- as dependências dos seis módulos já resolvidas, num `GRADLE_USER_HOME` fora de qualquer `VOLUME` (a imagem oficial do Gradle declara `VOLUME /home/gradle/.gradle`, e o que um `RUN` grava ali não vira camada);
+- `git`;
+- usuário não-root, uid 1000;
+- nenhum Docker.
+
+Contrato: no commit em que a imagem foi construída, `cd app && ./gradlew check --offline` passa dentro dela.
+
+**`qa`** parte da `dev` e acrescenta o cliente `psql`. O PostgreSQL roda num container separado, descartável e sem volume, na mesma major do cluster (18), com versão fixada. Ele nunca entra na imagem `qa`. O `check` continua em H2. A rodada contra PostgreSQL troca o datasource por variáveis de ambiente, como o QA já fez em `qa-000013` e `qa-000014`. A `qa` não constrói imagens de container.
+
+**`app/Dockerfile`, `app/compose.yaml` e `app/.dockerignore` são removidos.** A imagem de produção continua sendo a do Jib (`.woodpecker/publish.yaml`).
+
+**Evidência de "passou"** é saída produzida dentro dessas imagens: SHA, comando e saída. Saída de outro ambiente não libera tarefa.
+
+## Por que
+
+**A premissa da 0005 caiu.** O MacBook era a única máquina com a stack. Sem ele, ou o build roda no llm-server ou não roda em lugar nenhum.
+
+**Imagem versionada em vez do ambiente que o pod tiver.** O pod do OpenBot já compila, mas o que ele tem instalado é estado da plataforma, não do projeto. Uma imagem no repositório fixa a toolchain no mesmo commit que o código. Dev, QA e, se o DevOps quiser, o `check` do Woodpecker passam a rodar sobre a mesma coisa, e "passou na minha máquina" deixa de ter sentido.
+
+**PostgreSQL descartável no QA.** O H2 esconde diferenças que importam aqui. A revisão de 2026-10-04 da ADR order/0004 mediu nos dois bancos o `CHECK` e o `UNIQUE` da V5. E o QA aprovou o import transacional rodando contra PostgreSQL 18 (`qa-000013`). O banco do cluster está fora de alcance do pod (ADR-036), então o banco vem junto, descartável.
+
+**Remover o compose em vez de mantê-lo.** O único consumidor era o MacBook, e o compose supõe um daemon Docker que não existe no llm-server nem no cluster. Mantê-lo seria uma segunda definição da toolchain, sem ninguém que a rode, o mesmo defeito do estágio `runtime` órfão que o PR #1 removeu.
+
+## O que isso custa
+
+- Duas imagens a manter. Elas precisam ser reconstruídas quando `app/gradle/libs.versions.toml`, `app/settings.gradle.kts` ou algum `build.gradle.kts` mudar; senão o `--offline` quebra e o build volta a baixar tudo.
+- Construir imagem sem Docker depende do que o runner do Woodpecker permite (Kaniko ou equivalente). Isso é do `devops.infra`.
+- Ninguém roda `docker build` para conferir um Dockerfile antes do CI. Só o pipeline prova a imagem.
+- O loop "teste local contra os brokers reais do cluster" da [ADR de app 0006](../../app/docs/adr/0006-dev-loop-and-deployment-topology.md) fica sem executor: o pod não alcança Kafka nem Apicurio do cluster. Teste de integração com Kafka continua sem lugar. Já era bloqueado pelo worker-polling inexistente (PRD, seção 7, item 10); agora também por rede.
+
+## Alternativas rejeitadas
+
+**Usar o JDK que o pod do OpenBot já tem, sem imagem própria.** É o estado de hoje e funciona, mas a toolchain fica fora do repositório: muda quando a plataforma muda, sem commit que registre.
+
+**O estágio `builder` do `app/Dockerfile` vira a imagem `dev`.** Reaproveita o PR #1, mas mistura o Docker context do app com o da toolchain e herda o problema do `VOLUME`. A decisão foi remover o loop inteiro.
+
+**QA também constrói imagens de container (BuildKit rootless).** Pede mais privilégio no pod e não tem consumidor: o Jib constrói a imagem de produção sem daemon.
+
+**QA só com H2.** Mais simples, mas deixa passar exatamente a classe de erro que já apareceu: constraint e comportamento de concorrência diferentes entre H2 e PostgreSQL.
+
+## Consequências
+
+- **ADR 0005:** a regra "QA roda no MacBook" fica superada por esta ADR; nota anexada lá. O que vale da 0005 sobre o canal `qa.ndjson` continua.
+- **ADR 0004:** worktree isolado por sessão não muda. A menção ao MacBook no "Mecanismo" vira histórico.
+- **ADR de app 0006:** nota anexada. O loop container-first via compose sai; a parte de deploy por ArgoCD não muda.
+- **PR #1** (Dockerfile do loop local) é fechado sem merge. **PR #2** (gate `check` no Woodpecker) segue; quando a `dev` existir, o step `check` pode usá-la como imagem.
+- **Docs que citam o MacBook** (`AGENTS.md`, `README.md`, `docs/agents/multi-session.md`, ADR 0002, skills `infra-relay` e `using-git-worktrees`) são atualizados depois do aceite desta ADR. Os comandos de `AGENTS.md`/`README.md` mudam no mesmo PR que remove o compose.
+- **agent-bus:** o papel `dev.uncle-bob` estava amarrado ao MacBook. Mudar os papéis é PR em `bus/roles/` do agent-bus, à parte.
+- **Bloqueios de publicação**, pedidos ao `devops.infra` em `architect-000188`: o Woodpecker não reporta status nos PRs do GitHub, e o dono do pacote no GHCR diverge entre o Jib (`george-bonespirito`) e o secret (`torgge`).
+
+Status: proposed

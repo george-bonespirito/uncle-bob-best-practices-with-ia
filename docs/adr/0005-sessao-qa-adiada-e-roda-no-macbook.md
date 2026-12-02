@@ -63,3 +63,18 @@ adota: onde o QA roda segue como está até alguém decidir revisitar.
 
 Esta ADR continua `accepted`; o que foi superado é o adiamento, não a regra de
 onde a sessão roda.
+
+## Revisão (2026-12-02): onde o QA roda passa para a ADR 0006
+
+O MacBook saiu da infraestrutura do projeto (George, 2026-12-02). A regra
+"QA roda no MacBook, em worktree próprio" fica **superada** pela
+[ADR 0006](./0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md):
+Dev e QA rodam no llm-server, em imagens especializadas (`dev` e `qa`), e o QA
+testa contra PostgreSQL descartável. Issue:
+[#3](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/3).
+
+Duas premissas do corpo desta ADR também mudaram: o `llm-server` já compila (o
+pod do OpenBot tem JDK 21 e Gradle, ADR-036 do repo de infra), e o
+`app/compose.yaml`, cuja existência a nota de 2026-10-02 registrou, é removido
+pela 0006. O que continua valendo daqui: o canal `bus/qa.ndjson` e o worktree
+isolado por sessão (ADR 0004).
