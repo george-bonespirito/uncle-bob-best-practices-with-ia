@@ -110,4 +110,4 @@ Com isso, a rodada em PostgreSQL roda igual no pod do OpenBot, nas imagens `dev`
 **Consequências.**
 
 - `images/README.md`: a seção "PostgreSQL (rodada em banco real)", com a imagem `postgres:18@sha256:…` e as variáveis `SPRING_DATASOURCE_*`, fica obsoleta quando a `integrationTest` entrar. Atualizar no mesmo PR da task ou logo depois.
-- `architect-000191`, no agent-bus, avisa o `devops.infra` de que a ADR dele cobre só a execução de Dev e QA nas imagens.
+- O `devops.infra` é avisado no agent-bus, pela outbox do `devops.app`, de que a ADR dele cobre só a execução de Dev e QA nas imagens.
