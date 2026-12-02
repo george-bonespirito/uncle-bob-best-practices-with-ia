@@ -16,7 +16,7 @@ Status: accepted
 
 O MacBook, única máquina que rodava `docker compose run --rm app ./gradlew check`,
 saiu da infraestrutura do projeto. A
-[ADR raiz 0006](../../../docs/adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md)
+[ADR `docs/adr/0006`](../../../docs/adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md) (de time, não esta)
 remove `app/Dockerfile`, `app/compose.yaml` e `app/.dockerignore`. Dev e QA passam
 a rodar `./gradlew check` no llm-server, em imagens `dev` e `qa` versionadas no
 repositório. Issue: [#3](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/3).
