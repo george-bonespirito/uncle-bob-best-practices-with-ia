@@ -1,8 +1,7 @@
 # Quality gate de CI (pedido do Architect ao DevOps): roda `./gradlew check` em
-# pull_request. É o MESMO gate do serviço `test` do compose e do publish —
-# detekt + testes + JaCoCo (LINE>=80% BRANCH>=70%) + ArchUnit. Testes usam H2
-# in-memory (app/*/src/test/resources/application.yml), então não precisa do
-# cluster k3s.
+# pull_request. É o MESMO gate do publish — detekt + testes + JaCoCo
+# (LINE>=80% BRANCH>=70%) + ArchUnit. Testes usam H2 in-memory
+# (app/*/src/test/resources/application.yml), então não precisa do cluster k3s.
 #
 # Pitest fica FORA do `check` de propósito (AGENTS.md: checagem cara, roda à
 # parte via ./gradlew pitest).
@@ -12,15 +11,16 @@
 # pull_request, `branch` casa com o branch de DESTINO (main) — nunca colocar
 # `exclude: [main]` aqui, senão o gate seria pulado em todo PR.
 #
-# Memória: o pipeline #12 morreu neste gate com exit 137 (oom kill) no início
-# de :pricing:test. O LimitRange no Git do infra declara default 2Gi por
-# container (a06bb86, bases/woodpecker/agent.yaml); o valor vivo está pedido
-# em devops.app-000001 e não foi lido daqui. O #15 estourou o Metaspace com o
-# teto em 160m. O daemon volta a 384m (default do Gradle), heap 512m, 1 worker,
-# Kotlin in-process, um fork de teste a 512m.
+# Memória: o #12 morreu com oom kill (exit 137) no default de 2Gi. O #15
+# estourou o Metaspace com o teto em 160m. O Architect mediu cerca de 2,2 GiB
+# de RSS com Metaspace em 512m. O teto passa a ser o do step, não o do JVM:
+# requests 2560Mi, limit 3Gi. Daemon -Xmx512m, sem teto de Metaspace, 1 worker,
+# Kotlin in-process, um fork de teste sem teto de heap. O devops.infra-000100
+# reporta LimitRange de 4Gi; a confirmação de que 3Gi cabe no nó está em
+# devops.app-000002. Não li o cluster.
 #
-# Obs.: o disparo do webhook do Woodpecker (Codeberg vs GitHub) é do devops.infra;
-# este arquivo só define o que roda quando o pipeline dispara.
+# Obs.: o disparo do webhook do Woodpecker é do devops.infra; este arquivo só
+# define o que roda quando o pipeline dispara.
 when:
   - event: pull_request
 
@@ -28,5 +28,12 @@ steps:
   - name: check
     image: gradle:8.10-jdk21
     directory: app
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
     commands:
-      - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+      - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts

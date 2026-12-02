@@ -1,8 +1,11 @@
 # Imagens `dev` e `qa` (ADR docs/adr/0006)
 
 Build, teste e QA rodam no llm-server, em duas imagens versionadas neste repo.
+As duas são estágios do mesmo arquivo, `images/Dockerfile` (`dev` e `qa`).
 A imagem de produção continua no Jib (`.woodpecker/publish.yaml`). O pipeline
-que constrói e publica as duas imagens é `.woodpecker/images.yaml`.
+que constrói e publica as duas é `.woodpecker/images.yaml` (kaniko, sem
+privileged). Não há `ARG DEV_IMAGE` nem dependência da tag `latest`: cada
+estágio sai com a tag `CI_COMMIT_SHA`.
 
 ## `dev`
 
@@ -15,8 +18,8 @@ Contrato: no commit em que a imagem foi construída, `cd app && ./gradlew check
 
 ## `qa`
 
-Parte da `dev` e acrescenta o cliente `psql`. O PostgreSQL **não** entra na
-imagem — roda em container separado, descartável e sem volume.
+Parte do estágio `dev` e acrescenta o cliente `psql`. O PostgreSQL **não** entra
+na imagem — roda em container separado, descartável e sem volume.
 
 ### PostgreSQL (rodada em banco real)
 

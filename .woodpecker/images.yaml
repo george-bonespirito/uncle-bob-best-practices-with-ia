@@ -1,38 +1,37 @@
 # Build e publicação das imagens dev e qa (ADR docs/adr/0006), sem daemon
-# Docker (Buildah). Dispara em push na main que mude a toolchain (build +
-# publish) e em pull_request com os mesmos path filters (só build, para provar
-# que as imagens constroem antes do merge). Tag = CI_COMMIT_SHA (e `latest`,
-# para o default do ARG DEV_IMAGE da imagem qa).
+# Docker. Dispara em push na main que mude a toolchain (build + publish) e em
+# pull_request com os mesmos path filters (só build, para provar que as imagens
+# constroem antes do merge). Tag = CI_COMMIT_SHA. Não há tag `latest`: a qa não
+# depende mais de uma dev já publicada.
 #
 # Secrets (Woodpecker, via from_secret — nunca em arquivo):
-#   - ghcr_user  → username do GitHub do dono do pacote
+#   - ghcr_user  → george-bonespirito (devops.infra-000099)
 #   - ghcr_token → PAT escopo write:packages
 #
-# Dono do pacote no GHCR: âncora `ghcr_owner` abaixo. Hoje `george-bonespirito`
-# (mesmo do Jib), mas o secret `ghcr_user` aponta `torgge` — divergência em
-# aberto com o devops.infra (architect-000188). Trocar aqui quando fechar. O
-# owner aparece em DOIS pontos: `ghcr_owner` e a âncora `dev_image` (o campo
-# `image` não expande variáveis de `environment`, só CI_* e globais, então a
-# âncora repete o owner literalmente).
+# Dono do pacote no GHCR: âncora `ghcr_owner`. O campo `image` do
+# prove-contract não expande variáveis de `environment`, só CI_* e globais,
+# então a âncora `dev_image` repete o owner.
 #
-# Builder: Buildah v1.43.1, storage vfs, isolamento chroot. Privileged fica
-# desligado. O #12 (v1.46.1, storage overlay) morreu com "failed to make mount
-# private". O #15, já com vfs+chroot na v1.46.1, morreu antes: a partir da
-# 1.44 o Buildah monta um overlay em cima do contexto de build e ignora o
-# storage driver (exit 125, userxattr permission denied). A 1.43.1 é a última
-# da linha sem esse mount. Se ainda assim o runner exigir privilégio, o pedido
-# é do devops.infra, não daqui.
+# Builder: fork mantido do kaniko, osscontainertools/kaniko v1.29.2, sem
+# privileged. O Buildah neste runner monta overlay no contexto mesmo com vfs
+# e chroot (pipeline #15, exit 125). A imagem é a variante debug do mesmo
+# release, fixada pelo digest do índice: o executor não tem /bin/sh, e o
+# Woodpecker roda `commands` com shell. O devops.infra-000100 pede BuildKit
+# rootless (ADR-037). A própria ADR-037 reabre se houver fork mantido com
+# imagem pública fixável, e o Architect despachou esse fork. Se este runner
+# recusar o kaniko, o passo seguinte é o BuildKit, sem privileged.
 #
-# Memória do prove-contract: o LimitRange no Git do infra (a06bb86,
-# bases/woodpecker/agent.yaml) declara default 2Gi por container, sem max.
-# Isso não é leitura do cluster — o valor vivo está pedido em
-# devops.app-000001. O #15 estourou o Metaspace com o teto em 160m. O daemon
-# volta a 384m (o default do Gradle), heap 512m, 1 worker, Kotlin in-process,
-# um fork de teste a 512m. Pico estimado ~1,7 GiB.
+# Memória: o step que constrói a dev roda o `check` no Dockerfile, e o
+# prove-contract repete o `check --offline`. Requests 2560Mi, limit 3Gi.
+# O Architect mediu cerca de 2,2 GiB de RSS. O devops.infra-000100 reporta
+# LimitRange de 4Gi; a confirmação de que 3Gi cabe no nó está em
+# devops.app-000002. Não li o cluster. O alvo `qa` reconstrói o estágio
+# `dev` (o kaniko não reaproveita a imagem local entre processos).
 
 variables:
   - &ghcr_owner george-bonespirito
   - &dev_image 'ghcr.io/george-bonespirito/uncle-bob-dev:${CI_COMMIT_SHA}'
+  - &kaniko 'ghcr.io/osscontainertools/kaniko:v1.29.2-debug@sha256:b3cadc638a5b0a7e8ae7b3b76704821b2b5f191163222da401283541c8fa2d41'
 
 when:
   - event: push
@@ -45,6 +44,7 @@ when:
         - app/build.gradle.kts
         - app/*/build.gradle.kts
         - app/gradle/libs.versions.toml
+        - app/gradle/ci-memory.init.gradle.kts
   - event: pull_request
     path:
       include:
@@ -54,57 +54,68 @@ when:
         - app/build.gradle.kts
         - app/*/build.gradle.kts
         - app/gradle/libs.versions.toml
+        - app/gradle/ci-memory.init.gradle.kts
 
 steps:
-  # PR: só build (prova que as imagens constroem), sem login, sem push e sem
-  # prove-contract. As duas imagens no mesmo step para a qa enxergar a dev
-  # recém-construída (tag local, sem registry).
+  # PR: constrói os dois alvos, sem login e sem push. O `qa` repete o estágio
+  # `dev`, inclusive o `check` do cache, porque não há registry no meio.
   - name: build-images-pr
-    image: quay.io/buildah/stable:v1.43.1
-    environment:
-      STORAGE_DRIVER: vfs
-      BUILDAH_ISOLATION: chroot
+    image: *kaniko
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
     commands:
-      - buildah bud --isolation chroot --storage-driver vfs --layers -t uncle-bob-dev:pr-check -f images/dev/Dockerfile .
-      - buildah bud --isolation chroot --storage-driver vfs --layers -t uncle-bob-qa:pr-check --build-arg DEV_IMAGE=uncle-bob-dev:pr-check -f images/qa/Dockerfile .
+      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=dev --no-push --destination=uncle-bob-dev:pr-check
+      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=qa --no-push --destination=uncle-bob-qa:pr-check
     when:
       - event: pull_request
 
-  # Push main: build + login + push (inalterado).
   - name: build-dev
-    image: quay.io/buildah/stable:v1.43.1
+    image: *kaniko
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
     environment:
-      STORAGE_DRIVER: vfs
-      BUILDAH_ISOLATION: chroot
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
       GHCR_TOKEN:
         from_secret: ghcr_token
     commands:
-      - printf '%s' "$GHCR_TOKEN" | buildah login --username "$GHCR_USER" --password-stdin ghcr.io
-      - buildah bud --isolation chroot --storage-driver vfs --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest -f images/dev/Dockerfile .
-      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
-      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest
+      - mkdir -p /kaniko/.docker
+      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > /kaniko/.docker/config.json; unset auth
+      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=dev --destination=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
     when:
       - event: push
         branch: main
 
   - name: build-qa
-    image: quay.io/buildah/stable:v1.43.1
+    image: *kaniko
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
     environment:
-      STORAGE_DRIVER: vfs
-      BUILDAH_ISOLATION: chroot
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
       GHCR_TOKEN:
         from_secret: ghcr_token
     commands:
-      - printf '%s' "$GHCR_TOKEN" | buildah login --username "$GHCR_USER" --password-stdin ghcr.io
-      - buildah bud --isolation chroot --storage-driver vfs --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest --build-arg DEV_IMAGE=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -f images/qa/Dockerfile .
-      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
-      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest
+      - mkdir -p /kaniko/.docker
+      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > /kaniko/.docker/config.json; unset auth
+      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=qa --destination=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
     when:
       - event: push
         branch: main
@@ -112,7 +123,7 @@ steps:
   # O step `prove-contract` roda como uid 1000 (USER dev da imagem) sobre o
   # workspace que o Woodpecker clonou. Se o clone gravar como root, o Gradle
   # não escreve em app/build e app/.gradle. Este step (root) corrige o dono
-  # antes. Alternativa: securityContext no backend Kubernetes (devops.infra).
+  # antes.
   - name: prepare-workspace
     image: alpine:3.20
     commands:
@@ -124,8 +135,15 @@ steps:
   - name: prove-contract
     image: *dev_image
     directory: app
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
     commands:
-      - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+      - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
     when:
       - event: push
         branch: main
