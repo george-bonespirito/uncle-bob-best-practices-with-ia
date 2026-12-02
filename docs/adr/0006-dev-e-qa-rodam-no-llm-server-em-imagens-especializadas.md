@@ -69,4 +69,45 @@ Contrato: no commit em que a imagem foi construída, `cd app && ./gradlew check 
 - **agent-bus:** o papel `dev.uncle-bob` estava amarrado ao MacBook. Mudar os papéis é PR em `bus/roles/` do agent-bus, à parte.
 - **Bloqueios de publicação**, pedidos ao `devops.infra` em `architect-000188`: o Woodpecker não reporta status nos PRs do GitHub, e o dono do pacote no GHCR diverge entre o Jib (`george-bonespirito`) e o secret (`torgge`).
 
-Status: proposed
+Status: accepted
+
+## Revisão (2026-12-02): o PostgreSQL do QA vem embutido no teste, não num container ao lado
+
+Esta ADR foi aceita com o merge do [PR #4](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/pull/4) em 2026-12-02. Por isso o `Status` acima passou de `proposed` para `accepted`.
+
+**O que muda.** O corpo diz que o PostgreSQL da rodada em banco real "roda num container separado, descartável e sem volume", e que o Postgres ao lado do pod é decisão do `devops.infra`. O George decidiu outra coisa no canal lab.bonespirito.com (grill de 2026-12-02, pergunta 1, opção A):
+
+- O PostgreSQL 18 vem como **dependência de teste**: binários do `embedded-postgres` (zonky), versão fixada em **18.7**.
+- O próprio teste sobe um banco descartável numa porta livre e o derruba no fim.
+- Isso roda numa task Gradle própria, **`integrationTest`**, fora do `check`.
+
+Com isso, a rodada em PostgreSQL roda igual no pod do OpenBot, nas imagens `dev` e `qa` e num step do Woodpecker, sem Docker e sem container ao lado.
+
+**Por que.**
+
+- O pod do OpenBot e o cluster não têm Docker (ADR-011 e ADR-036 do repo de infra). O container ao lado dependia do `architect-000189`, aberto e sem prazo.
+- Testado em 2026-12-02 no pod do OpenBot: o PostgreSQL 18.7 desses binários sobe como uid 1000, sem Docker. `initdb`, start, conexão na porta e stop saíram com exit 0.
+- O mesmo comando roda no CI. A rodada em banco real deixa de ser um ritual que só o QA executa.
+
+**O que continua.**
+
+- O `check` segue em H2.
+- Nenhum PostgreSQL roda como serviço da imagem `qa`. Os binários são dependência de teste do Gradle, resolvida no cache da `dev` como as demais.
+- A execução de Dev e QA dentro das imagens continua com o `devops.infra` (`architect-000189`), agora sem Postgres ao lado.
+
+**O que custa.**
+
+- Os binários são um build da zonky, não a imagem oficial do PostgreSQL, e somam cerca de 15 MB ao cache de dependências.
+- A versão fica fixada em 18.7. A minor do cluster não foi confirmada: confirmar e alinhar quando der.
+- O diretório de dados do `initdb` precisa ser gravável onde o teste roda, inclusive no step do Woodpecker.
+- A `integrationTest` não faz parte do gate `check`. Rodá-la no Woodpecker é decisão à parte.
+
+**Alternativas rejeitadas.**
+
+- **Container ao lado do pod, montado pelo `devops.infra`** (o texto original): depende da infra, sem prazo, e o CI não repete a rodada.
+- **O QA sobe os binários à mão e aponta o datasource para eles:** não muda código, mas é manual e o CI não repete.
+
+**Consequências.**
+
+- `images/README.md`: a seção "PostgreSQL (rodada em banco real)", com a imagem `postgres:18@sha256:…` e as variáveis `SPRING_DATASOURCE_*`, fica obsoleta quando a `integrationTest` entrar. Atualizar no mesmo PR da task ou logo depois.
+- `architect-000191`, no agent-bus, avisa o `devops.infra` de que a ADR dele cobre só a execução de Dev e QA nas imagens.
