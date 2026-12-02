@@ -15,11 +15,17 @@
 # `image` não expande variáveis de `environment`, só CI_* e globais, então a
 # âncora repete o owner literalmente).
 #
-# Builder: Buildah (mantido, containers/buildah) no lugar do Kaniko, arquivado
-# desde 2025-06-03. Imagem fixada por versão (`v1.46.1`). O modo (rootless vs
-# privilegiado) e o storage driver (vfs vs overlay) dependem do que o runner
-# aceita — pergunta em aberto com o devops.infra (architect-000189). Ajustar o
-# step quando fechar.
+# Builder: Buildah v1.46.1. O pipeline #12 (fd9268f) morreu no build-dev com
+# "overlay: failed to make mount private ... permission denied": o storage
+# overlay pede um mount que o pod sem privilégio não faz. Os três steps usam
+# storage vfs e isolamento chroot. Privileged fica desligado; se o runner
+# ainda exigir, o pedido é do devops.infra (devops.app-000001), não daqui.
+#
+# Memória do prove-contract: o LimitRange no Git do infra (a06bb86,
+# bases/woodpecker/agent.yaml) declara default 2Gi por container, sem max.
+# Isso não é leitura do cluster — o valor vivo está pedido em
+# devops.app-000001. As flags cabem nesse 2Gi com folga: Gradle -Xmx512m,
+# 1 worker, Kotlin in-process, um fork de teste a 512m. Pico estimado ~1,6 GiB.
 
 variables:
   - &ghcr_owner george-bonespirito
@@ -30,6 +36,7 @@ when:
     branch: main
     path:
       include:
+        - .woodpecker/images.yaml
         - images/**
         - app/settings.gradle.kts
         - app/build.gradle.kts
@@ -38,6 +45,7 @@ when:
   - event: pull_request
     path:
       include:
+        - .woodpecker/images.yaml
         - images/**
         - app/settings.gradle.kts
         - app/build.gradle.kts
@@ -50,9 +58,12 @@ steps:
   # recém-construída (tag local, sem registry).
   - name: build-images-pr
     image: quay.io/buildah/stable:v1.46.1
+    environment:
+      STORAGE_DRIVER: vfs
+      BUILDAH_ISOLATION: chroot
     commands:
-      - buildah bud --layers -t uncle-bob-dev:pr-check -f images/dev/Dockerfile .
-      - buildah bud --layers -t uncle-bob-qa:pr-check --build-arg DEV_IMAGE=uncle-bob-dev:pr-check -f images/qa/Dockerfile .
+      - buildah bud --isolation chroot --storage-driver vfs --layers -t uncle-bob-dev:pr-check -f images/dev/Dockerfile .
+      - buildah bud --isolation chroot --storage-driver vfs --layers -t uncle-bob-qa:pr-check --build-arg DEV_IMAGE=uncle-bob-dev:pr-check -f images/qa/Dockerfile .
     when:
       - event: pull_request
 
@@ -60,6 +71,8 @@ steps:
   - name: build-dev
     image: quay.io/buildah/stable:v1.46.1
     environment:
+      STORAGE_DRIVER: vfs
+      BUILDAH_ISOLATION: chroot
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
@@ -67,9 +80,9 @@ steps:
         from_secret: ghcr_token
     commands:
       - printf '%s' "$GHCR_TOKEN" | buildah login --username "$GHCR_USER" --password-stdin ghcr.io
-      - buildah bud --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest -f images/dev/Dockerfile .
-      - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
-      - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest
+      - buildah bud --isolation chroot --storage-driver vfs --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest -f images/dev/Dockerfile .
+      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
+      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-dev:latest
     when:
       - event: push
         branch: main
@@ -77,6 +90,8 @@ steps:
   - name: build-qa
     image: quay.io/buildah/stable:v1.46.1
     environment:
+      STORAGE_DRIVER: vfs
+      BUILDAH_ISOLATION: chroot
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
@@ -84,9 +99,9 @@ steps:
         from_secret: ghcr_token
     commands:
       - printf '%s' "$GHCR_TOKEN" | buildah login --username "$GHCR_USER" --password-stdin ghcr.io
-      - buildah bud --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest --build-arg DEV_IMAGE=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -f images/qa/Dockerfile .
-      - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
-      - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest
+      - buildah bud --isolation chroot --storage-driver vfs --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA} -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest --build-arg DEV_IMAGE=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -f images/qa/Dockerfile .
+      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
+      - buildah --storage-driver vfs push ghcr.io/$GHCR_OWNER/uncle-bob-qa:latest
     when:
       - event: push
         branch: main
@@ -107,7 +122,7 @@ steps:
     image: *dev_image
     directory: app
     commands:
-      - ./gradlew check --offline --no-daemon
+      - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
     when:
       - event: push
         branch: main

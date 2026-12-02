@@ -43,8 +43,11 @@ USER dev
 # do cache — sem rodar mutação. A configuration `pitest` vive nos subprojetos
 # (não na raiz do multi-projeto), então o alvo é `:order:dependencies`; basta um
 # módulo, porque a configuration é igual nos seis (vem do build raiz).
-RUN ./gradlew check --no-daemon \
-    && ./gradlew :order:dependencies --configuration pitest --no-daemon
+# O check roda no mesmo cgroup do Buildah. Um worker, daemon em 512m e Kotlin
+# in-process: é o que cabe no default de 2Gi do step, com folga. Sem isto o
+# estágio morre como o publish/check do pipeline #12 (exit 137).
+RUN ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts \
+    && ./gradlew :order:dependencies --configuration pitest --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Dfile.encoding=UTF-8"
 
 # --- Estágio 2: imagem de toolchain, sem source nem outputs -----------------
 FROM eclipse-temurin:21-jdk@sha256:c861c938f5ca89b5f2c22ac53d1dc270a1b029bace4fbccb6aa7966d569656d0

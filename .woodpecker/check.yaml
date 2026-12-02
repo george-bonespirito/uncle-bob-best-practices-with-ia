@@ -12,6 +12,12 @@
 # pull_request, `branch` casa com o branch de DESTINO (main) — nunca colocar
 # `exclude: [main]` aqui, senão o gate seria pulado em todo PR.
 #
+# Memória: o pipeline #12 morreu neste gate com exit 137 (oom kill) no início
+# de :pricing:test. O LimitRange no Git do infra declara default 2Gi por
+# container (a06bb86, bases/woodpecker/agent.yaml); o valor vivo está pedido
+# em devops.app-000001 e não foi lido daqui. Flags com folga contra esses 2Gi:
+# Gradle -Xmx512m, 1 worker, Kotlin in-process, um fork de teste a 512m.
+#
 # Obs.: o disparo do webhook do Woodpecker (Codeberg vs GitHub) é do devops.infra;
 # este arquivo só define o que roda quando o pipeline dispara.
 when:
@@ -22,4 +28,4 @@ steps:
     image: gradle:8.10-jdk21
     directory: app
     commands:
-      - ./gradlew check --no-daemon
+      - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts

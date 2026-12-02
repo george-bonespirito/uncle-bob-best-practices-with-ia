@@ -18,6 +18,10 @@
 #                  devops.infra, nunca gerar token próprio.
 #
 # Só publica push em main: imagem de branch WIP poluiria o GHCR sem consumidor.
+#
+# Memória do check: mesmas flags do .woodpecker/check.yaml. O #12 levou oom
+# kill (exit 137) neste step. Dimensionado para o default 2Gi do LimitRange
+# no Git, com folga; o teto vivo está pedido em devops.app-000001.
 when:
   # manual: permite republicar pelo botão "Run pipeline" do Woodpecker.
   - event: [push, manual]
@@ -28,7 +32,7 @@ steps:
     image: gradle:8.10-jdk21
     directory: app
     commands:
-      - ./gradlew check --no-daemon
+      - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
 
   - name: publish-image
     image: gradle:8.10-jdk21
