@@ -24,14 +24,14 @@ Implementado hoje: `:order` (Bulk Import: `ImportOrdersController`, parser CSV, 
 # Transcrição
 node doc/transcripts/build.mjs
 
-# Domínio (roda no MacBook — única máquina com JVM/Gradle/Node)
-docker compose -f app/compose.yaml run --rm test
+# Domínio (roda na imagem dev, no llm-server — ADR docs/adr/0006)
+cd app && ./gradlew check --no-daemon
 
-# Um teste só — o comando após o nome do serviço substitui o command:
-docker compose -f app/compose.yaml run --rm test ./gradlew :order:test --tests "com.bonespirito.order.domain.policy.ParsedRowTest"
+# Um teste só:
+cd app && ./gradlew :order:test --tests "com.bonespirito.order.domain.policy.ParsedRowTest"
 ```
 
-Não há `./gradlew` na raiz; build é `docker compose -f app/compose.yaml run --rm test`. Testes rodam em H2 in-memory (`app/*/src/test/resources/application.yml`) — `check` não precisa do cluster k3s.
+Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. Testes rodam em H2 in-memory (`app/*/src/test/resources/application.yml`) — `check` não precisa do cluster k3s.
 
 ## Convenções que o modelo não deriva
 
