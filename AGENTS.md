@@ -24,7 +24,7 @@ Implementado hoje: `:order` (Bulk Import: `ImportOrdersController`, parser CSV, 
 # Transcrição
 node doc/transcripts/build.mjs
 
-# Domínio (roda na imagem dev, no llm-server — ADR 0006)
+# Domínio (roda na imagem dev, no llm-server — ADR app/docs/adr/0006)
 cd app && ./gradlew check --no-daemon
 
 # Um teste só:
