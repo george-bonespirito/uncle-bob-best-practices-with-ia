@@ -1,4 +1,4 @@
-# Imagens `dev` e `qa` (ADR 0006)
+# Imagens `dev` e `qa` (ADR app/docs/adr/0006)
 
 Build, teste e QA rodam no llm-server, em duas imagens versionadas neste repo.
 A imagem de produção continua no Jib (`.woodpecker/publish.yaml`). O pipeline
