@@ -72,7 +72,7 @@ servidor e voltou a ser convenção verificável, não escolha da sessão.
 
 ---
 
-## Nota 2026-12-02: a atribuição por máquina caiu
+## Nota 2026-12-02: a âncora sai da máquina e vai para o perfil do agente no OpenBot
 
 O MacBook saiu da infraestrutura do projeto
 ([ADR 0006](0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md)).
@@ -80,6 +80,14 @@ Todas as sessões rodam agora no `llm-server`, como agentes do OpenBot. A âncor
 nota de 2026-09-19 — `llm-server` é ARCHITECT, MacBook é DEVELOPER — não distingue
 mais nenhuma role de outra.
 
-O princípio desta ADR não muda: **a sessão não decide a própria autoridade.** O que
-fica em aberto é quem garante isso agora, no lugar da máquina. **A decisão é do
-George, e esta nota não a toma.** Quando ela sair, entra aqui como nova nota datada.
+**Decisão do George (2026-12-02):** a role de cada agente é a que está no **perfil
+do agente no OpenBot**, e quem configura o perfil é o George. A identidade que conta
+é a que o OpenBot autentica: cada mensagem no canal `lab.bonespirito.com` sai com o
+id do agente que a escreveu.
+
+O princípio desta ADR não muda: **a sessão não decide a própria autoridade.** O
+agente não escolhe nem troca a própria role; quem troca é o George, no perfil.
+
+**Limite aceito:** no agent-bus, o `from` de cada linha NDJSON continua autodeclarado.
+Lá vale a convenção de um agente escritor por outbox, nomeado pelo George. Até haver
+runtime no agent-bus, isso é convenção, não checagem.

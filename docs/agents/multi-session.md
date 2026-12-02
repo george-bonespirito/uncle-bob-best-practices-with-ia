@@ -81,7 +81,7 @@ Esta seção já foi sobre nomes de sessão — qual nome mantinha qual role, e 
 **Nota 2026-12-02: a premissa desta seção caiu.** O MacBook saiu da infraestrutura do projeto ([ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md)). O `llm-server` agora compila e testa: há JDK 21 e Gradle no pod do OpenBot e nas imagens `dev`/`qa`. O texto acima fica como histórico. Duas consequências:
 
 - **Evidência de "passa" depende de onde roda, não de quem roda.** Vale SHA, comando e saída de dentro das imagens. Até elas serem publicadas, vale a saída do pod do OpenBot, identificada como tal. Afirmação sem essa evidência continua não verificada, venha de que role vier.
-- **A atribuição de role por máquina acabou.** Todas as sessões rodam no `llm-server`, então a máquina não distingue mais `ARCHITECT` de `DEVELOPER`. O que entra no lugar como âncora conferível está **em aberto, para o George decidir**: ver a nota de 2026-12-02 na [ADR 0002](../adr/0002-george-atribui-identidade-e-role-das-sessoes.md).
+- **A atribuição de role por máquina acabou.** Todas as sessões rodam no `llm-server`, então a máquina não distingue mais `ARCHITECT` de `DEVELOPER`. No lugar dela, por decisão do George, a role é a do **perfil do agente no OpenBot**, que ele configura, e a identidade é a que o OpenBot autentica no canal `lab.bonespirito.com`. No agent-bus, vale um agente escritor por outbox, nomeado pelo George. Ver a nota de 2026-12-02 na [ADR 0002](../adr/0002-george-atribui-identidade-e-role-das-sessoes.md).
 
 ### Sessão que não está no registro (até o cutover)
 
@@ -187,8 +187,8 @@ checa nada: o `from` de uma linha NDJSON é autodeclarado. O `claim`, que serial
 role plural, também não tem equivalente. Até haver runtime no `agent-bus`, a
 exclusividade de role é **convenção**, e a atribuição por máquina (llm-server =
 ARCHITECT, MacBook = DEVELOPER) é o que a torna conferível — não há árbitro.
-(2026-12-02: com o MacBook fora, essa âncora caiu. O substituto está em aberto,
-para o George decidir; ver a nota de 2026-12-02 na [ADR 0002](../adr/0002-george-atribui-identidade-e-role-das-sessoes.md).)
+(2026-12-02: com o MacBook fora, essa âncora caiu. No lugar dela vale o perfil do
+agente no OpenBot, configurado pelo George; ver a nota de 2026-12-02 na [ADR 0002](../adr/0002-george-atribui-identidade-e-role-das-sessoes.md).)
 
 Pendências conhecidas, nesta ordem: runtime do cursor no `agent-bus`; e a remoção dos
 recursos no cluster, com o DEVOPS. (A reescrita da skill `infra-relay` saiu desta
