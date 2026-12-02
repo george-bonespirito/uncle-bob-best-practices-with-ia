@@ -78,6 +78,11 @@ Daí a atribuição de papéis — por **máquina**, não por nome de sessão, q
 
 Esta seção já foi sobre nomes de sessão — qual nome mantinha qual role, e o custo de renomear. **Isso deixou de existir com o id emitido:** o nome não é escolhido, não é estável entre sessões, e não carrega autoridade. A autoridade está na role, e a role é declarada no `join` e conferida contra a credencial.
 
+**Nota 2026-12-02: a premissa desta seção caiu.** O MacBook saiu da infraestrutura do projeto ([ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md)). O `llm-server` agora compila e testa: há JDK 21 e Gradle no pod do OpenBot e nas imagens `dev`/`qa`. O texto acima fica como histórico. Duas consequências:
+
+- **Evidência de "passa" depende de onde roda, não de quem roda.** Vale SHA, comando e saída de dentro das imagens. Até elas serem publicadas, vale a saída do pod do OpenBot, identificada como tal. Afirmação sem essa evidência continua não verificada, venha de que role vier.
+- **A atribuição de role por máquina acabou.** Todas as sessões rodam no `llm-server`, então a máquina não distingue mais `ARCHITECT` de `DEVELOPER`. O que entra no lugar como âncora conferível está **em aberto, para o George decidir**: ver a nota de 2026-12-02 na [ADR 0002](../adr/0002-george-atribui-identidade-e-role-das-sessoes.md).
+
 ### Sessão que não está no registro (até o cutover)
 
 Entra no squad **sem role**, se anuncia e pede registro a George.
@@ -169,8 +174,9 @@ O que **continua valendo**, porque nunca dependeu do transporte:
 - Os dois eixos de delegação: Architect delega entre roles, Manager dentro de uma
   role plural.
 - Architect delega o quê; DEVOPS decide o como.
-- A divisão segue a máquina: `ARCHITECT` no `llm-server`, que não compila;
-  `DEVELOPER` no MacBook, o único que pode afirmar que algo passa.
+- ~~A divisão segue a máquina: `ARCHITECT` no `llm-server`, que não compila;
+  `DEVELOPER` no MacBook, o único que pode afirmar que algo passa.~~ Superado em
+  2026-12-02: o MacBook saiu. Ver a nota em "A divisão segue a máquina".
 - Branch, `WIP:` no título, e só George mergeia.
 
 **O que se perde com o descarte, e precisa estar escrito em vez de descoberto
@@ -181,6 +187,8 @@ checa nada: o `from` de uma linha NDJSON é autodeclarado. O `claim`, que serial
 role plural, também não tem equivalente. Até haver runtime no `agent-bus`, a
 exclusividade de role é **convenção**, e a atribuição por máquina (llm-server =
 ARCHITECT, MacBook = DEVELOPER) é o que a torna conferível — não há árbitro.
+(2026-12-02: com o MacBook fora, essa âncora caiu. O substituto está em aberto,
+para o George decidir; ver a nota de 2026-12-02 na [ADR 0002](../adr/0002-george-atribui-identidade-e-role-das-sessoes.md).)
 
 Pendências conhecidas, nesta ordem: runtime do cursor no `agent-bus`; e a remoção dos
 recursos no cluster, com o DEVOPS. (A reescrita da skill `infra-relay` saiu desta
@@ -191,3 +199,5 @@ lista em 2026-09-26 — PR #76.)
 worktree próprio** ([ADR 0005](../adr/0005-sessao-qa-adiada-e-roda-no-macbook.md),
 nota de 2026-10-02): é a única máquina com JVM e Gradle, e duas sessões no mesmo
 repo e máquina é o caso da [ADR 0004](../adr/0004-worktree-isolado-por-sessao.md).
+Superado em 2026-12-02: o QA roda no `llm-server`, na imagem `qa` (no pod do
+OpenBot até ela ser publicada), pela [ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md).

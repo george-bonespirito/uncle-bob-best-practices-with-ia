@@ -111,3 +111,17 @@ Com isso, a rodada em PostgreSQL roda igual no pod do OpenBot, nas imagens `dev`
 
 - `images/README.md`: a seção "PostgreSQL (rodada em banco real)", com a imagem `postgres:18@sha256:…` e as variáveis `SPRING_DATASOURCE_*`, fica obsoleta quando a `integrationTest` entrar. Atualizar no mesmo PR da task ou logo depois.
 - O `devops.infra` é avisado no agent-bus, pela outbox do `devops.app`, de que a ADR dele cobre só a execução de Dev e QA nas imagens.
+
+## Revisão (2026-12-02): as duas imagens são estágios de um Dockerfile só
+
+**O que muda.** O corpo diz que as imagens nascem em `images/dev/Dockerfile` e `images/qa/Dockerfile`. Desde o [PR #7](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/pull/7), elas são estágios de um arquivo só, `images/Dockerfile`:
+
+- `cache` roda o `check` e baixa as dependências do Pitest num `GRADLE_USER_HOME` (`/opt/gradle-home`);
+- `dev` copia só esse `GRADLE_USER_HOME`, sem o código-fonte;
+- `qa` parte da `dev` e acrescenta o `psql`.
+
+O pipeline é `.woodpecker/images.yaml`, com BuildKit rootless (ADR-037 do repo de infra), sem `privileged`. No PR, ele constrói o alvo `qa` sem publicar. Na main, publica `uncle-bob-dev` e `uncle-bob-qa` no GHCR com a tag do SHA, e o `prove-contract` roda o contrato desta ADR dentro da `dev`.
+
+**Por que.** Um arquivo com estágios faz o `check` do estágio `cache` rodar uma vez só para as duas imagens, e a `qa` herda da `dev` sem depender de uma `dev` já publicada.
+
+**O que não muda.** O conteúdo de cada imagem, o contrato da `dev` e a regra de evidência. Enquanto as imagens não estiverem publicadas, a evidência continua sendo a saída do pod do OpenBot, identificada como tal.
