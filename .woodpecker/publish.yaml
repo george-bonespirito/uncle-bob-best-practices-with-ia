@@ -3,6 +3,9 @@
 # cluster não tem Docker em lugar nenhum (nem no nó, ADR-011, nem no agent do
 # Woodpecker), então bootBuildImage está fora.
 #
+# O gate de qualidade roda ANTES do publish: nenhuma imagem vai ao GHCR sem
+# `./gradlew check` verde (detekt + testes + JaCoCo + ArchUnit, H2 in-memory).
+#
 # Tag = CI_COMMIT_SHA. O devops.infra troca bases/ms-order/ms-order.yaml
 # (replicas 0->1, tag placeholder->real) quando o pacote publicar — não precisa
 # aviso externo, ele vê o pacote no GHCR.
@@ -21,6 +24,12 @@ when:
     branch: main
 
 steps:
+  - name: check
+    image: gradle:8.10-jdk21
+    directory: app
+    commands:
+      - ./gradlew check --no-daemon
+
   - name: publish-image
     image: gradle:8.10-jdk21
     directory: app

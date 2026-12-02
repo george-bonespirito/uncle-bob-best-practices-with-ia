@@ -1,0 +1,24 @@
+# Quality gate de CI (pedido do Architect ao DevOps): roda `./gradlew check` em
+# pull_request e push. É o MESMO gate do serviço `test` do compose e do publish —
+# detekt + testes + JaCoCo (LINE>=80% BRANCH>=70%) + ArchUnit. Testes usam H2
+# in-memory (app/*/src/test/resources/application.yml), então não precisa do
+# cluster k3s.
+#
+# Pitest fica FORA do `check` de propósito (AGENTS.md: checagem cara, roda à
+# parte via ./gradlew pitest).
+#
+# Obs.: o disparo do webhook do Woodpecker (Codeberg vs GitHub) é do devops.infra;
+# este arquivo só define o que roda quando o pipeline dispara.
+when:
+  - event: [pull_request, push]
+    branch:
+      # main já roda o `check` dentro do publish.yaml (antes do :order:jib);
+      # excluir evita rodar o gate duas vezes no mesmo push.
+      exclude: [main]
+
+steps:
+  - name: check
+    image: gradle:8.10-jdk21
+    directory: app
+    commands:
+      - ./gradlew check --no-daemon
