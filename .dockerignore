@@ -1,5 +1,5 @@
-# Contexto de build das imagens em images/ (ADR app/docs/adr/0006). O contexto
-# é a raiz do repo; o COPY app/ ./ dos Dockerfiles só precisa do source, não do
+# Contexto de build das imagens em images/ (ADR docs/adr/0006). O contexto é a
+# raiz do repo; o COPY app/ ./ dos Dockerfiles só precisa do source, não do
 # histórico nem dos outputs de build.
 .git
 **/build
