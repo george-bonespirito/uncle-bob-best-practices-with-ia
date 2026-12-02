@@ -14,6 +14,27 @@ dependencies {
     "runtimeOnly"(libs.flyway.database.postgresql)
 
     "testRuntimeOnly"(libs.h2)
+
+    // Postgres 18.7 embutido (zonky), usado pela task `integrationTest` — fora do `check`.
+    // O BOM fixa os binários em 18.7 (libs.versions.toml); a lib expõe o EmbeddedPostgres.
+    "testImplementation"(platform(libs.embedded.postgres.binaries.bom))
+    "testImplementation"(libs.embedded.postgres)
+    // LauncherSessionListener (JUnit Platform) para subir/derrubar o Postgres embutido
+    // uma vez por JVM — o listener compila contra ele; em runtime já vem no testRuntimeOnly.
+    "testImplementation"("org.junit.platform:junit-platform-launcher")
+}
+
+// A zonky embedded-postgres usa commons-compress 1.28, que precisa de commons-lang3 ≥ 3.18
+// (SystemProperties.getUserName(String)); o BOM do Spring Boot gerencia commons-lang3 para
+// 3.14.0, que não tem esse método, e derrubaria a extração dos binários. Esta regra devolve
+// a versão que a própria zonky declara (3.22.0) — registrada depois da regra do BOM, então
+// vence na resolução — e só vale no classpath de teste.
+configurations["testRuntimeClasspath"].resolutionStrategy {
+    eachDependency {
+        if (requested.group == "org.apache.commons" && requested.name == "commons-lang3") {
+            useVersion("3.22.0")
+        }
+    }
 }
 
 // Publicação da imagem no GHCR, sem daemon (ADR-026 da infra: o cluster não tem
@@ -39,4 +60,42 @@ configure<com.google.cloud.tools.jib.gradle.JibExtension> {
             }
         }
     }
+}
+
+// O `check` continua em H2: a task `test` não roda os testes marcados `integration`
+// (o PostgresVersionTest só vale quando há um Postgres embutido subido).
+tasks.named<Test>("test") {
+    useJUnitPlatform {
+        excludeTags("integration")
+    }
+}
+
+// `integrationTest`: roda a MESMA suíte do :order (mesmas classes de teste, mesmo
+// classpath) contra um PostgreSQL 18.7 embutido, subido e derrubado pelo próprio teste.
+//  - Não entra no `check` (não depende de nada nem é dependência dele).
+//  - Ativa o perfil `integration` -> src/test/resources/application-integration.yml
+//    (datasource Postgres).
+//  - O EmbeddedPostgresSessionListener (ServiceLoader da JUnit Platform) só sobe o banco
+//    quando `integration.postgres.enabled=true`: ele é quem publica a porta e o JDBC URL
+//    em system properties, antes de qualquer contexto Spring carregar.
+//  - Binários e dados ficam em build/embedded-pg (override: propriedade/system env
+//    `embedded.postgres.dir`).
+val integrationTest = tasks.register<Test>("integrationTest") {
+    description = "Roda a suíte de testes do :order contra um PostgreSQL 18.7 embutido"
+    group = "verification"
+
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+
+    shouldRunAfter(tasks.named("test"))
+
+    systemProperty("spring.profiles.active", "integration")
+    systemProperty("integration.postgres.enabled", "true")
+
+    // Deixa explícito que os binários/initdb têm de gravar num diretório do workspace,
+    // não em /tmp de outro usuário. O valor é repassado para o listener via system property.
+    systemProperty("embedded.postgres.dir", providers.environmentVariable("EMBEDDED_POSTGRES_DIR")
+        .orElse(providers.gradleProperty("embedded.postgres.dir"))
+        .orElse(layout.buildDirectory.dir("embedded-pg").get().asFile.absolutePath)
+        .get())
 }

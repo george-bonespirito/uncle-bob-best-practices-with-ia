@@ -1,0 +1,12 @@
+# Perfil ativado apenas pela task `integrationTest` (fora do `check`). Sobrepõe o
+# datasource H2 do application.yml base para o PostgreSQL 18.7 embutido.
+#
+# O JDBC URL e a porta não são fixos: o EmbeddedPostgresSessionListener sobe o banco
+# numa porta livre aleatória e publica esses valores em system properties ANTES de
+# qualquer contexto Spring carregar.
+spring:
+  datasource:
+    url: "${integration.postgres.jdbcUrl}"
+    driver-class-name: org.postgresql.Driver
+    username: "${integration.postgres.username}"
+    password: "${integration.postgres.password}"
