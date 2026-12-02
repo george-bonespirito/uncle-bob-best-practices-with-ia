@@ -1,43 +1,44 @@
-# Build stage
+# =============================================================================
+# Dev/test builder — o papel real deste arquivo hoje (issue #70 + compose.yaml).
+#
+# A imagem de PRODUÇÃO não nasce aqui: o publish é Jib (base eclipse-temurin:21-
+# jre-alpine) via .woodpecker/publish.yaml, direto no GHCR (ADR-007 + ADR-026 do
+# bonespirito-cluster-k3s-infra). O cluster não tem Docker em lugar nenhum, então
+# este Dockerfile serve só o loop local de compilar/testar em container.
+#
+# O estágio `runtime` que existia aqui foi removido: não tinha consumidor (o
+# compose só usa `target: builder`; o Woodpecker usa Jib), duplicava a base do
+# Jib (dois lugares pra definir a mesma imagem = drift) e o HEALTHCHECK apontava
+# /actuator/health sem spring-boot-starter-actuator nas dependências — ou seja,
+# um container sempre "unhealthy". Probes de produção vivem nos manifests do repo
+# de infra; a instrumentação (actuator/OTel) é decisão em aberto (ADR-0010).
+# =============================================================================
+
 FROM gradle:8.10-jdk21 AS builder
 
+USER root
+# O diretório de trabalho precisa ser gravável pelo usuário gradle (uid 1000),
+# que o Gradle usa pra escrever .gradle/ e os outputs de build.
 WORKDIR /app
+RUN chown -R gradle:gradle /app
 
-RUN mkdir -p /home/gradle/.gradle && chown -R 1000:1000 /home/gradle/.gradle /app
+# Descritores de build primeiro: a camada de `dependencies` só invalida quando o
+# script de build muda. settings.gradle.kts inclui 6 módulos, então TODOS os
+# build.gradle.kts precisam existir — copiar só order+notifications (como antes)
+# quebrava o `./gradlew dependencies` num `docker build` direto.
+COPY --chown=gradle:gradle gradle/ gradle/
+COPY --chown=gradle:gradle gradlew settings.gradle.kts build.gradle.kts ./
+COPY --chown=gradle:gradle config/ config/
+COPY --chown=gradle:gradle order/build.gradle.kts order/
+COPY --chown=gradle:gradle notifications/build.gradle.kts notifications/
+COPY --chown=gradle:gradle customers/build.gradle.kts customers/
+COPY --chown=gradle:gradle pricing/build.gradle.kts pricing/
+COPY --chown=gradle:gradle products/build.gradle.kts products/
+COPY --chown=gradle:gradle stock/build.gradle.kts stock/
 
-COPY gradle/ gradle/
-COPY gradlew .
-COPY settings.gradle.kts .
-COPY build.gradle.kts .
-COPY gradle/libs.versions.toml gradle/libs.versions.toml
+USER gradle
 
-COPY order/build.gradle.kts order/
-COPY notifications/build.gradle.kts notifications/
-
+# Pré-resolve as dependências numa camada cacheável. No compose, o volume
+# `.:/app` monta o código vivo por cima e o command roda `./gradlew check`;
+# este RUN é o cache quente pra builds diretos.
 RUN ./gradlew dependencies --no-daemon
-
-COPY order/src order/src
-COPY notifications/src notifications/src
-
-RUN ./gradlew :order:bootJar --no-daemon
-
-# Runtime stage
-FROM eclipse-temurin:21-jre-alpine AS runtime
-
-RUN addgroup -g 1000 -S appgroup && \
-    adduser -u 1000 -S appuser -G appgroup
-
-WORKDIR /app
-
-COPY --from=builder /app/order/build/libs/order-*.jar app.jar
-
-RUN chown -R appuser:appgroup /app
-
-USER appuser:appgroup
-
-EXPOSE 8080
-
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health || exit 1
-
-ENTRYPOINT ["java", "-jar", "app.jar"]

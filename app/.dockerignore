@@ -16,5 +16,3 @@ compose*.yaml
 *.md
 docs/
 *.drawio.svg
-bus/
-cursors/
