@@ -1,20 +1,22 @@
-# Build e publicação das imagens dev e qa (ADR 0006), sem daemon Docker (Kaniko).
-# Dispara em push na main que mude a toolchain: images/**, os descritores de
-# build do Gradle ou o catálogo de versões. Tag = CI_COMMIT_SHA.
+# Build e publicação das imagens dev e qa (ADR app/docs/adr/0006), sem daemon
+# Docker (Buildah). Dispara em push na main que mude a toolchain: images/**, os
+# descritores de build do Gradle ou o catálogo de versões. Tag = CI_COMMIT_SHA.
 #
 # Secrets (Woodpecker, via from_secret — nunca em arquivo):
 #   - ghcr_user  → username do GitHub do dono do pacote
 #   - ghcr_token → PAT escopo write:packages
 #
-# Dono do pacote no GHCR: âncora `ghcr_owner` abaixo, num ponto só. Hoje
-# `george-bonespirito` (mesmo do Jib), mas o secret `ghcr_user` aponta `torgge`
-# — divergência em aberto com o devops.infra (architect-000188). Trocar aqui
-# quando fechar. A âncora `dev_image` é o nome completo da imagem dev (mesmo
-# owner) para o step de prova, porque o campo `image` não expande variáveis de
-# `environment` (só CI_* e globais).
+# Dono do pacote no GHCR: âncora `ghcr_owner` abaixo. Hoje `george-bonespirito`
+# (mesmo do Jib), mas o secret `ghcr_user` aponta `torgge` — divergência em
+# aberto com o devops.infra (architect-000188). Trocar aqui quando fechar. O
+# owner aparece em DOIS pontos: `ghcr_owner` e a âncora `dev_image` (o campo
+# `image` não expande variáveis de `environment`, só CI_* e globais, então a
+# âncora repete o owner literalmente).
 #
-# Depende do runner (pergunta para o devops.infra): Kaniko precisa de privilégio
-# no backend Kubernetes (ou o equivalente rootless). Sem isso o build não roda.
+# Builder: Buildah (mantido, containers/buildah) no lugar do Kaniko, arquivado
+# desde 2025-06-03. O modo (rootless vs privilegiado) e o storage driver
+# (vfs vs overlay) dependem do que o runner aceita — pergunta em aberto com o
+# devops.infra (architect-000189). Ajustar o step quando fechar.
 
 variables:
   - &ghcr_owner george-bonespirito
@@ -33,7 +35,7 @@ when:
 
 steps:
   - name: build-dev
-    image: gcr.io/kaniko-project/executor:debug
+    image: quay.io/buildah/stable
     environment:
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
@@ -41,11 +43,12 @@ steps:
       GHCR_TOKEN:
         from_secret: ghcr_token
     commands:
-      - echo "{\"auths\":{\"ghcr.io\":{\"username\":\"$GHCR_USER\",\"password\":\"$GHCR_TOKEN\"}}}" > /kaniko/.docker/config.json
-      - /kaniko/executor --context . --dockerfile images/dev/Dockerfile --destination ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
+      - buildah login --username "$GHCR_USER" --password "$GHCR_TOKEN" ghcr.io
+      - buildah bud --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -f images/dev/Dockerfile .
+      - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
 
   - name: build-qa
-    image: gcr.io/kaniko-project/executor:debug
+    image: quay.io/buildah/stable
     environment:
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
@@ -53,8 +56,18 @@ steps:
       GHCR_TOKEN:
         from_secret: ghcr_token
     commands:
-      - echo "{\"auths\":{\"ghcr.io\":{\"username\":\"$GHCR_USER\",\"password\":\"$GHCR_TOKEN\"}}}" > /kaniko/.docker/config.json
-      - /kaniko/executor --context . --dockerfile images/qa/Dockerfile --build-arg DEV_IMAGE=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} --destination ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
+      - buildah login --username "$GHCR_USER" --password "$GHCR_TOKEN" ghcr.io
+      - buildah bud --layers -t ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA} --build-arg DEV_IMAGE=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA} -f images/qa/Dockerfile .
+      - buildah push ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
+
+  # O step `prove-contract` roda como uid 1000 (USER dev da imagem) sobre o
+  # workspace que o Woodpecker clonou. Se o clone gravar como root, o Gradle
+  # não escreve em app/build e app/.gradle. Este step (root) corrige o dono
+  # antes. Alternativa: securityContext no backend Kubernetes (devops.infra).
+  - name: prepare-workspace
+    image: alpine:3.20
+    commands:
+      - chown -R 1000:1000 .
 
   - name: prove-contract
     image: *dev_image
