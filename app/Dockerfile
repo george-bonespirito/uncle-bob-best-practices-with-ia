@@ -42,6 +42,6 @@ USER gradle
 # (wrapper + plugins). A raiz do multi-projeto não tem configuration de
 # dependência, então `dependencies` não baixa as libs dos módulos; e o
 # /home/gradle/.gradle da imagem oficial é um VOLUME, então o que esse RUN grava
-# ali não vira layer — por isso o compose monta tmpfs nesse caminho. Um COPY
+# ali não vira layer — e o compose monta tmpfs ali. Um COPY
 # incompleto sem este RUN só quebraria dentro do `check`.
 RUN ./gradlew dependencies --no-daemon
