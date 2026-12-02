@@ -15,7 +15,7 @@ Linguagem dos **9 bounded contexts**: resolvida — cada um tem `app/<contexto>/
 
 Implementação começou em `app/`: Gradle Kotlin DSL (`app/build.gradle.kts`, `app/gradlew`), módulos `:order` e `:notifications` (Kotlin + Gherkin). Os outros 7 contextos ainda são spec/ADR/glossário — sem `src/`.
 
-Há `app/Dockerfile` + `app/compose.yaml` (issue #70): build e teste rodam em container a partir deste repositório — `docker compose -f app/compose.yaml run --rm test`. Quem executa é a sessão Developer, no MacBook, única máquina com JVM, Gradle, Node e Docker — ver [`docs/agents/multi-session.md`](docs/agents/multi-session.md).
+Build e teste rodam na imagem `dev`, no llm-server — `cd app && ./gradlew check --no-daemon` (ADR 0006). Ver [`docs/agents/multi-session.md`](docs/agents/multi-session.md).
 
 ## Como clonar
 
