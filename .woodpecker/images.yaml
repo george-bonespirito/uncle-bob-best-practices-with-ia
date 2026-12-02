@@ -29,6 +29,14 @@
 # build-qa importa essa ref, para não repetir o check. O hit só aparece no
 # push da main.
 #
+# Credencial do GHCR: o Woodpecker troca a sintaxe cifrão-e-chaves pelo valor
+# de variável ANTES de rodar o step, e variável que ele não conhece vira texto
+# vazio. Em `commands`, só CI_* pode usar chaves. Variável de shell vai sem
+# chaves ($auth, $DOCKER_CONFIG). O pipeline #38 falhou por isso: o config.json
+# do BuildKit saiu com `auth` vazio e o push foi anônimo (403). O caminho do
+# config.json vem de DOCKER_CONFIG no `environment`, não do HOME. Esse caminho
+# só roda no push da main: o PR usa push=false e não escreve credencial.
+#
 # Memória: requests 2560Mi, limit 3Gi. O 000102 diz que 3Gi segue válido.
 # Não li o cluster. O prove-contract repete o check --offline depois da
 # publicação.
@@ -105,6 +113,7 @@ steps:
     image: *buildkit
     environment:
       BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+      DOCKER_CONFIG: /home/user/.docker
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
@@ -125,8 +134,12 @@ steps:
           limits:
             memory: 3Gi
     commands:
-      - mkdir -p "${HOME:-/home/user}/.docker"
-      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > "${HOME:-/home/user}/.docker/config.json"; unset auth
+      - |
+        umask 077
+        mkdir -p "$DOCKER_CONFIG"
+        auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n')
+        printf '{"auths":{"ghcr.io":{"auth":"%s"}}}\n' "$auth" > "$DOCKER_CONFIG/config.json"
+        unset auth
       - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=dev --output type=image,name=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA},push=true --export-cache type=registry,ref=ghcr.io/george-bonespirito/uncle-bob-cache:${CI_COMMIT_SHA},mode=max
     when:
       - event: push
@@ -136,6 +149,7 @@ steps:
     image: *buildkit
     environment:
       BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+      DOCKER_CONFIG: /home/user/.docker
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
@@ -156,8 +170,12 @@ steps:
           limits:
             memory: 3Gi
     commands:
-      - mkdir -p "${HOME:-/home/user}/.docker"
-      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > "${HOME:-/home/user}/.docker/config.json"; unset auth
+      - |
+        umask 077
+        mkdir -p "$DOCKER_CONFIG"
+        auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n')
+        printf '{"auths":{"ghcr.io":{"auth":"%s"}}}\n' "$auth" > "$DOCKER_CONFIG/config.json"
+        unset auth
       - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,name=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA},push=true --import-cache type=registry,ref=ghcr.io/george-bonespirito/uncle-bob-cache:${CI_COMMIT_SHA}
     when:
       - event: push
