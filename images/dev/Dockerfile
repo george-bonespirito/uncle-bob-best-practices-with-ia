@@ -1,6 +1,6 @@
 # =============================================================================
-# Imagem de toolchain `dev` (ADR app/docs/adr/0006). Base JDK 21 Temurin — não
-# a imagem oficial do gradle, que declara VOLUME /home/gradle/.gradle (o que um
+# Imagem de toolchain `dev` (ADR docs/adr/0006). Base JDK 21 Temurin — não a
+# imagem oficial do gradle, que declara VOLUME /home/gradle/.gradle (o que um
 # RUN grava ali não vira camada). Aqui o GRADLE_USER_HOME fica em /opt/gradle-home,
 # fora de qualquer VOLUME, então o cache de dependências vira camada de verdade.
 #
@@ -40,9 +40,11 @@ USER dev
 # 6 módulos rodando o MESMO comando do contrato. Assim o `check --offline` da
 # imagem final passa sem rede. Resolve também a configuration `pitest` (fora do
 # `check`), para o `./gradlew pitest --offline` não falhar por dependência fora
-# do cache — sem rodar mutação.
+# do cache — sem rodar mutação. A configuration `pitest` vive nos subprojetos
+# (não na raiz do multi-projeto), então o alvo é `:order:dependencies`; basta um
+# módulo, porque a configuration é igual nos seis (vem do build raiz).
 RUN ./gradlew check --no-daemon \
-    && ./gradlew dependencies --configuration pitest --no-daemon
+    && ./gradlew :order:dependencies --configuration pitest --no-daemon
 
 # --- Estágio 2: imagem de toolchain, sem source nem outputs -----------------
 FROM eclipse-temurin:21-jdk@sha256:c861c938f5ca89b5f2c22ac53d1dc270a1b029bace4fbccb6aa7966d569656d0
