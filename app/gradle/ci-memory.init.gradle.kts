@@ -10,8 +10,8 @@ System.setProperty("kotlin.compiler.execution.strategy", "in-process")
 // Orçamento contra o default de 2Gi do LimitRange no Git
 // (bonespirito-cluster-k3s-infra a06bb86, bases/woodpecker/agent.yaml).
 // Não é o valor vivo do cluster (pedido em devops.app-000001).
-// Um fork só, heap 512m, para sobrar o processo do Gradle (-Xmx512m) e
-// margem até o teto. Pico estimado dos dois JVMs: cerca de 1,6 GiB.
+// Um fork só, heap 512m. O daemon fica em -Xmx512m e Metaspace 384m
+// (o #15 morreu com Metaspace em 160m). Pico estimado: cerca de 1,7 GiB.
 gradle.projectsLoaded {
     rootProject.allprojects {
         tasks.withType(Test::class.java).configureEach {

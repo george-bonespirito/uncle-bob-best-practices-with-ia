@@ -15,17 +15,20 @@
 # `image` não expande variáveis de `environment`, só CI_* e globais, então a
 # âncora repete o owner literalmente).
 #
-# Builder: Buildah v1.46.1. O pipeline #12 (fd9268f) morreu no build-dev com
-# "overlay: failed to make mount private ... permission denied": o storage
-# overlay pede um mount que o pod sem privilégio não faz. Os três steps usam
-# storage vfs e isolamento chroot. Privileged fica desligado; se o runner
-# ainda exigir, o pedido é do devops.infra (devops.app-000001), não daqui.
+# Builder: Buildah v1.43.1, storage vfs, isolamento chroot. Privileged fica
+# desligado. O #12 (v1.46.1, storage overlay) morreu com "failed to make mount
+# private". O #15, já com vfs+chroot na v1.46.1, morreu antes: a partir da
+# 1.44 o Buildah monta um overlay em cima do contexto de build e ignora o
+# storage driver (exit 125, userxattr permission denied). A 1.43.1 é a última
+# da linha sem esse mount. Se ainda assim o runner exigir privilégio, o pedido
+# é do devops.infra, não daqui.
 #
 # Memória do prove-contract: o LimitRange no Git do infra (a06bb86,
 # bases/woodpecker/agent.yaml) declara default 2Gi por container, sem max.
 # Isso não é leitura do cluster — o valor vivo está pedido em
-# devops.app-000001. As flags cabem nesse 2Gi com folga: Gradle -Xmx512m,
-# 1 worker, Kotlin in-process, um fork de teste a 512m. Pico estimado ~1,6 GiB.
+# devops.app-000001. O #15 estourou o Metaspace com o teto em 160m. O daemon
+# volta a 384m (o default do Gradle), heap 512m, 1 worker, Kotlin in-process,
+# um fork de teste a 512m. Pico estimado ~1,7 GiB.
 
 variables:
   - &ghcr_owner george-bonespirito
@@ -57,7 +60,7 @@ steps:
   # prove-contract. As duas imagens no mesmo step para a qa enxergar a dev
   # recém-construída (tag local, sem registry).
   - name: build-images-pr
-    image: quay.io/buildah/stable:v1.46.1
+    image: quay.io/buildah/stable:v1.43.1
     environment:
       STORAGE_DRIVER: vfs
       BUILDAH_ISOLATION: chroot
@@ -69,7 +72,7 @@ steps:
 
   # Push main: build + login + push (inalterado).
   - name: build-dev
-    image: quay.io/buildah/stable:v1.46.1
+    image: quay.io/buildah/stable:v1.43.1
     environment:
       STORAGE_DRIVER: vfs
       BUILDAH_ISOLATION: chroot
@@ -88,7 +91,7 @@ steps:
         branch: main
 
   - name: build-qa
-    image: quay.io/buildah/stable:v1.46.1
+    image: quay.io/buildah/stable:v1.43.1
     environment:
       STORAGE_DRIVER: vfs
       BUILDAH_ISOLATION: chroot
@@ -122,7 +125,7 @@ steps:
     image: *dev_image
     directory: app
     commands:
-      - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+      - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:+UseSerialGC -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
     when:
       - event: push
         branch: main
