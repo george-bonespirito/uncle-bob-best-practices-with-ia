@@ -1,9 +1,7 @@
 # =============================================================================
 # Imagens de toolchain `dev` e `qa` (ADR docs/adr/0006), num Dockerfile só.
-# O kaniko (fork osscontainertools, ADR-037 do infra) não usa uma imagem
-# construída no mesmo step como base sem registry.
-# Os estágios nomeados resolvem isso: `--target dev` e `--target qa`.
-# No PR o pipeline pede só `--target qa`, que inclui `cache` e `dev`.
+# O BuildKit (ADR-037 do infra) escolhe o estágio com `--opt target`.
+# No PR o pipeline pede só `target=qa`, que inclui `cache` e `dev`.
 # Não há ARG DEV_IMAGE nem tag `latest`.
 #
 # Base JDK 21 Temurin — não a imagem oficial do gradle, que declara VOLUME

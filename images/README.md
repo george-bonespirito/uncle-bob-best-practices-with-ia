@@ -3,9 +3,9 @@
 Build, teste e QA rodam no llm-server, em duas imagens versionadas neste repo.
 As duas são estágios do mesmo arquivo, `images/Dockerfile` (`dev` e `qa`).
 A imagem de produção continua no Jib (`.woodpecker/publish.yaml`). O pipeline
-que constrói e publica as duas é `.woodpecker/images.yaml` (fork
-`osscontainertools/kaniko` v1.29.2, adotado pela ADR-037 do infra, sem
-privileged). Não há `ARG DEV_IMAGE` nem dependência da tag `latest`: cada
+que constrói e publica as duas é `.woodpecker/images.yaml` (BuildKit
+rootless, ADR-037 do infra, sem privileged). Não há `ARG DEV_IMAGE` nem
+dependência da tag `latest`: cada
 estágio sai com a tag `CI_COMMIT_SHA`.
 
 ## `dev`
