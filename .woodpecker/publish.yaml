@@ -20,7 +20,7 @@
 #
 # Só publica push em main: imagem de branch WIP poluiria o GHCR sem consumidor.
 #
-# Memória do check: mesmas flags e o mesmo limit de 3Gi do .woodpecker/check.yaml.
+# Memória do check: mesmas flags e o mesmo limit de 4Gi do .woodpecker/check.yaml.
 # O #12 levou oom kill (exit 137) no default de 2Gi. Sem teto de Metaspace.
 when:
   # manual: permite republicar pelo botão "Run pipeline" do Woodpecker.
@@ -35,9 +35,9 @@ steps:
       kubernetes:
         resources:
           requests:
-            memory: 2560Mi
-          limits:
             memory: 3Gi
+          limits:
+            memory: 4Gi
     commands:
       - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
 

@@ -12,26 +12,24 @@
 # prove-contract não expande variáveis de `environment`, só CI_* e globais,
 # então a âncora `dev_image` repete o owner.
 #
-# Builder: fork mantido do kaniko, osscontainertools/kaniko v1.29.2, sem
-# privileged. O Buildah neste runner monta overlay no contexto mesmo com vfs
-# e chroot (pipeline #15, exit 125). A imagem é a variante debug do mesmo
-# release, fixada pelo digest do índice: o executor não tem /bin/sh, e o
-# Woodpecker roda `commands` com shell. O devops.infra-000100 pede BuildKit
-# rootless (ADR-037). A própria ADR-037 reabre se houver fork mantido com
-# imagem pública fixável, e o Architect despachou esse fork. Se este runner
-# recusar o kaniko, o passo seguinte é o BuildKit, sem privileged.
+# Builder: BuildKit rootless, ADR-037 do repo de infra (devops.infra-000100).
+# Imagem docker.io/moby/buildkit:v0.23.2-rootless, fixada pelo digest do
+# índice. O Kaniko foi descartado. Buildah não roda aqui sem privileged
+# (pipeline #15, exit 125). privileged continua desligado. Só os steps de
+# build levam seccomp e AppArmor Unconfined, uid 1000, e
+# BUILDKITD_FLAGS=--oci-worker-no-process-sandbox. O Woodpecker em uso é
+# 3.20.1; a ADR-037 pede para ver no primeiro PR se o apparmorProfile sai no
+# pod. Se não sair, o ajuste entra com o upgrade para 3.21.
 #
-# Memória: o step que constrói a dev roda o `check` no Dockerfile, e o
-# prove-contract repete o `check --offline`. Requests 2560Mi, limit 3Gi.
-# O Architect mediu cerca de 2,2 GiB de RSS. O devops.infra-000100 reporta
-# LimitRange de 4Gi; a confirmação de que 3Gi cabe no nó está em
-# devops.app-000002. Não li o cluster. O alvo `qa` reconstrói o estágio
-# `dev` (o kaniko não reaproveita a imagem local entre processos).
+# Memória: o LimitRange reportado em devops.infra-000100 é 4Gi por container.
+# Não li o cluster. O step que constrói a dev roda o `check` no Dockerfile.
+# Requests 3Gi, limit 4Gi. O Architect mediu cerca de 2,2 GiB de RSS. O alvo
+# `qa` reconstrói o estágio `dev`.
 
 variables:
   - &ghcr_owner george-bonespirito
   - &dev_image 'ghcr.io/george-bonespirito/uncle-bob-dev:${CI_COMMIT_SHA}'
-  - &kaniko 'ghcr.io/osscontainertools/kaniko:v1.29.2-debug@sha256:b3cadc638a5b0a7e8ae7b3b76704821b2b5f191163222da401283541c8fa2d41'
+  - &buildkit 'docker.io/moby/buildkit:v0.23.2-rootless@sha256:cab936745de5d673465948f1e93ff4d6e372bbe33f218afd3314eba45a6f85a9'
 
 when:
   - event: push
@@ -57,77 +55,104 @@ when:
         - app/gradle/ci-memory.init.gradle.kts
 
 steps:
-  # PR: constrói os dois alvos, sem login e sem push. O `qa` repete o estágio
-  # `dev`, inclusive o `check` do cache, porque não há registry no meio.
+  # O build roda como uid 1000. O clone do Woodpecker pode ser root e
+  # ilegível. Este step (sem o securityContext do build) abre a leitura.
+  # O chown também deixa o prove-contract, que roda como uid 1000, escrever
+  # em app/build.
+  - name: prepare-workspace
+    image: alpine:3.20
+    commands:
+      - chmod -R a+rX .
+      - chown -R 1000:1000 .
+    when:
+      - event: pull_request
+      - event: push
+        branch: main
+
+  # PR: constrói os dois alvos, sem credencial e sem push. O `qa` repete o
+  # estágio `dev`, inclusive o `check` do cache.
   - name: build-images-pr
-    image: *kaniko
+    image: *buildkit
+    environment:
+      BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
     backend_options:
       kubernetes:
+        securityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: Unconfined
+          apparmorProfile:
+            type: Unconfined
         resources:
           requests:
-            memory: 2560Mi
-          limits:
             memory: 3Gi
+          limits:
+            memory: 4Gi
     commands:
-      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=dev --no-push --destination=uncle-bob-dev:pr-check
-      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=qa --no-push --destination=uncle-bob-qa:pr-check
+      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=dev --output type=image,name=uncle-bob-dev:pr-check,push=false
+      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,name=uncle-bob-qa:pr-check,push=false
     when:
       - event: pull_request
 
   - name: build-dev
-    image: *kaniko
-    backend_options:
-      kubernetes:
-        resources:
-          requests:
-            memory: 2560Mi
-          limits:
-            memory: 3Gi
+    image: *buildkit
     environment:
+      BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
       GHCR_TOKEN:
         from_secret: ghcr_token
+    backend_options:
+      kubernetes:
+        securityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: Unconfined
+          apparmorProfile:
+            type: Unconfined
+        resources:
+          requests:
+            memory: 3Gi
+          limits:
+            memory: 4Gi
     commands:
-      - mkdir -p /kaniko/.docker
-      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > /kaniko/.docker/config.json; unset auth
-      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=dev --destination=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA}
+      - mkdir -p "${HOME:-/home/user}/.docker"
+      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > "${HOME:-/home/user}/.docker/config.json"; unset auth
+      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=dev --output type=image,name=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA},push=true
     when:
       - event: push
         branch: main
 
   - name: build-qa
-    image: *kaniko
-    backend_options:
-      kubernetes:
-        resources:
-          requests:
-            memory: 2560Mi
-          limits:
-            memory: 3Gi
+    image: *buildkit
     environment:
+      BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
       GHCR_OWNER: *ghcr_owner
       GHCR_USER:
         from_secret: ghcr_user
       GHCR_TOKEN:
         from_secret: ghcr_token
+    backend_options:
+      kubernetes:
+        securityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: Unconfined
+          apparmorProfile:
+            type: Unconfined
+        resources:
+          requests:
+            memory: 3Gi
+          limits:
+            memory: 4Gi
     commands:
-      - mkdir -p /kaniko/.docker
-      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > /kaniko/.docker/config.json; unset auth
-      - /kaniko/executor --context=dir://${CI_WORKSPACE} --dockerfile=images/Dockerfile --target=qa --destination=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA}
-    when:
-      - event: push
-        branch: main
-
-  # O step `prove-contract` roda como uid 1000 (USER dev da imagem) sobre o
-  # workspace que o Woodpecker clonou. Se o clone gravar como root, o Gradle
-  # não escreve em app/build e app/.gradle. Este step (root) corrige o dono
-  # antes.
-  - name: prepare-workspace
-    image: alpine:3.20
-    commands:
-      - chown -R 1000:1000 .
+      - mkdir -p "${HOME:-/home/user}/.docker"
+      - auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n'); printf '%s\n' "{\"auths\":{\"ghcr.io\":{\"auth\":\"${auth}\"}}}" > "${HOME:-/home/user}/.docker/config.json"; unset auth
+      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,name=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA},push=true
     when:
       - event: push
         branch: main
@@ -139,9 +164,9 @@ steps:
       kubernetes:
         resources:
           requests:
-            memory: 2560Mi
-          limits:
             memory: 3Gi
+          limits:
+            memory: 4Gi
     commands:
       - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
     when:

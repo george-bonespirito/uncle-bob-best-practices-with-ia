@@ -1,7 +1,6 @@
 # =============================================================================
 # Imagens de toolchain `dev` e `qa` (ADR docs/adr/0006), num Dockerfile só.
-# O kaniko não usa uma imagem construída no mesmo step como base sem registry.
-# Os estágios nomeados resolvem isso: `--target dev` e `--target qa`.
+# Estágios nomeados `dev` e `qa`. O BuildKit escolhe com `--opt target`.
 # Não há ARG DEV_IMAGE nem tag `latest`.
 #
 # Base JDK 21 Temurin — não a imagem oficial do gradle, que declara VOLUME
@@ -44,7 +43,7 @@ USER dev
 # `check`), para o `./gradlew pitest --offline` não falhar por dependência fora
 # do cache — sem rodar mutação. A configuration `pitest` vive nos subprojetos
 # (não na raiz), então o alvo é `:order:dependencies`; basta um módulo.
-# O check roda no cgroup do step (limit 3Gi). Daemon -Xmx512m, sem teto de
+# O check roda no cgroup do step (limit 4Gi). Daemon -Xmx512m, sem teto de
 # Metaspace (160m matou o #15). Um worker, Kotlin in-process.
 RUN ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts \
     && ./gradlew :order:dependencies --configuration pitest --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8"
