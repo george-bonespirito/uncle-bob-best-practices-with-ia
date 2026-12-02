@@ -30,7 +30,7 @@ Contrato: no commit em que a imagem foi construída, `cd app && ./gradlew check 
 
 **`app/Dockerfile`, `app/compose.yaml` e `app/.dockerignore` são removidos.** A imagem de produção continua sendo a do Jib (`.woodpecker/publish.yaml`).
 
-**Evidência de "passou"** é saída produzida dentro dessas imagens: SHA, comando e saída. Saída de outro ambiente não libera tarefa.
+**Evidência de "passou"** é saída produzida dentro dessas imagens: SHA, comando e saída. Saída de outro ambiente não libera tarefa. Até as imagens serem publicadas, vale a saída do pod do OpenBot no llm-server, identificada como tal no relatório.
 
 ## Por que
 
