@@ -11,3 +11,20 @@ Três decisões relacionadas ao ambiente on-premise (K3s + ArgoCD, `bonespirito-
 **WhatsApp:** MS Notifications só **envia** mensagem (chamada de saída pra API do provedor) — não recebe webhook de confirmação/opt-out no escopo atual. Resolve a exposição de rede sozinho: NodePort/LAN já basta, servidor só precisa de saída pra internet. Nenhuma exposição pública, túnel ou port forwarding necessário.
 
 Status: accepted
+
+## Revisão (2026-12-02): o loop via compose sai
+
+O MacBook, única máquina que rodava `docker compose run --rm app ./gradlew check`,
+saiu da infraestrutura do projeto. A
+[ADR `docs/adr/0006`](../../../docs/adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md) (de time, não esta)
+remove `app/Dockerfile`, `app/compose.yaml` e `app/.dockerignore`. Dev e QA passam
+a rodar `./gradlew check` no llm-server, em imagens `dev` e `qa` versionadas no
+repositório. Issue: [#3](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/3).
+
+O que muda nesta ADR: o **dev/test loop contra os brokers reais do cluster** fica
+sem executor. O pod do OpenBot não alcança a rede interna do cluster (ADR-036 do
+repo de infra). Por isso o QA testa contra PostgreSQL descartável, e teste de
+integração com Kafka e Apicurio continua sem lugar.
+
+O que não muda: deploy de produção pelo ArgoCD, imagem publicada pelo Jib, e
+WhatsApp sem exposição pública.
