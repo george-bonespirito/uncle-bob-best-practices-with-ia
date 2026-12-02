@@ -15,7 +15,7 @@ Linguagem dos **9 bounded contexts**: resolvida — cada um tem `app/<contexto>/
 
 Implementação começou em `app/`: Gradle Kotlin DSL (`app/build.gradle.kts`, `app/gradlew`), módulos `:order` e `:notifications` (Kotlin + Gherkin). Os outros 7 contextos ainda são spec/ADR/glossário — sem `src/`.
 
-Build e teste rodam na imagem `dev`, no llm-server — `cd app && ./gradlew check --no-daemon` (ADR 0006). Ver [`docs/agents/multi-session.md`](docs/agents/multi-session.md).
+Build e teste rodam na imagem `dev`, no llm-server — `cd app && ./gradlew check --no-daemon` (ADR `app/docs/adr/0006`). Ver [`docs/agents/multi-session.md`](docs/agents/multi-session.md).
 
 ## Como clonar
 
