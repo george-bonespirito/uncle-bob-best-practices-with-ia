@@ -22,7 +22,7 @@ USER root
 WORKDIR /app
 RUN chown -R gradle:gradle /app
 
-# Descritores de build primeiro: a camada de `dependencies` só invalida quando o
+# Descritores de build primeiro, em camada própria: só invalida quando o
 # script de build muda. settings.gradle.kts inclui 6 módulos, então TODOS os
 # build.gradle.kts precisam existir — copiar só order+notifications (como antes)
 # quebrava o `./gradlew dependencies` num `docker build` direto.
@@ -38,7 +38,10 @@ COPY --chown=gradle:gradle stock/build.gradle.kts stock/
 
 USER gradle
 
-# Pré-resolve as dependências numa camada cacheável. No compose, o volume
-# `.:/app` monta o código vivo por cima e o command roda `./gradlew check`;
-# este RUN é o cache quente pra builds diretos.
+# Fail-fast, não "cache quente": valida que os descritores copiados resolvem
+# (wrapper + plugins). A raiz do multi-projeto não tem configuration de
+# dependência, então `dependencies` não baixa as libs dos módulos; e o
+# /home/gradle/.gradle da imagem oficial é um VOLUME, então o que esse RUN grava
+# ali não vira layer — por isso o compose monta tmpfs nesse caminho. Um COPY
+# incompleto sem este RUN só quebraria dentro do `check`.
 RUN ./gradlew dependencies --no-daemon
