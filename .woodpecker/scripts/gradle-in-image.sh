@@ -1,0 +1,139 @@
+#!/bin/bash
+# Roda o Gradle do app DENTRO da imagem do step e imprime, no log do Woodpecker,
+# a prova de onde rodou e do que rodou (ADR docs/adr/0006, revisão de 2026-12-03).
+#
+#   check        ./gradlew check, na imagem uncle-bob-dev
+#   integration  confere que o check NÃO inclui integrationTest e roda
+#                :order:integrationTest (PostgreSQL embutido), na uncle-bob-qa
+#
+# Fica em arquivo, fora do YAML, porque o Woodpecker troca a sintaxe
+# cifrão-e-chaves antes de rodar o step e este script usa essa sintaxe de shell.
+#
+# Sem --offline, de propósito: o cache de dependências vem da imagem, mas se o PR
+# mudou dependência e a imagem ficou defasada, o Gradle baixa só o que falta. A
+# linha "downloads" no fim diz quantos artefatos o run baixou (0 = o cache da
+# imagem cobriu tudo).
+#
+# Memória: o teto é o do step (requests 2560Mi, limit 3Gi), como no check.yaml
+# anterior. Daemon -Xmx512m, 1 worker, Kotlin in-process, e o init script
+# gradle/ci-memory.init.gradle.kts (um fork de teste só).
+set -euo pipefail
+
+modo="${1:?uso: gradle-in-image.sh check|integration}"
+
+echo "== Onde este step roda =="
+echo "usuario:          $(id -un) (uid $(id -u))"
+echo "sistema:          $(. /etc/os-release && echo "$PRETTY_NAME")"
+echo "java:             $(java -version 2>&1 | grep -m1 ' version ' || echo desconhecido)"
+echo "GRADLE_USER_HOME: ${GRADLE_USER_HOME:-vazio}"
+echo "gradle no cache:  $(ls "${GRADLE_USER_HOME:-/nonexistent}/wrapper/dists" 2>/dev/null | tr '\n' ' ')"
+echo "cache (tamanho):  $(du -sh "${GRADLE_USER_HOME:-/nonexistent}" 2>/dev/null | cut -f1)"
+echo "psql:             $(command -v psql >/dev/null 2>&1 && psql --version || echo ausente)"
+echo "imagem do step:   ${STEP_IMAGE:-não informada}"
+echo "modo:             $modo"
+echo
+
+onde="uid $(id -u), $(. /etc/os-release && echo "$PRETTY_NAME"), imagem ${STEP_IMAGE:-não informada}"
+
+cd app
+args=(--no-daemon --max-workers=1 --console=plain
+  -Dkotlin.compiler.execution.strategy=in-process
+  "-Dorg.gradle.jvmargs=-Xmx512m -Dfile.encoding=UTF-8"
+  --init-script gradle/ci-memory.init.gradle.kts)
+log="$(mktemp)"
+rc=0
+
+# Soma um atributo (tests, failures, errors, skipped) dos <testsuite> dos XMLs.
+soma() {
+  local atributo="$1"
+  shift
+  grep -h '<testsuite ' "$@" | grep -o " $atributo=\"[0-9]*\"" | grep -o '[0-9]*' | awk '{s+=$1} END{print s+0}'
+}
+
+# Imprime os totais dos XMLs em $1 (padrão do find -path). Define as variáveis
+# t_tests, t_falhas, t_erros, t_ignorados e xmls (lista de arquivos).
+totais() {
+  mapfile -t xmls < <(find . -path "$1" -name 'TEST-*.xml' 2>/dev/null | sort)
+  if [ "${#xmls[@]}" -eq 0 ]; then
+    t_tests=0 t_falhas=0 t_erros=0 t_ignorados=0
+    echo "nenhum XML de teste em $1"
+    return 0
+  fi
+  t_tests="$(soma tests "${xmls[@]}")"
+  t_falhas="$(soma failures "${xmls[@]}")"
+  t_erros="$(soma errors "${xmls[@]}")"
+  t_ignorados="$(soma skipped "${xmls[@]}")"
+  echo "testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados (${#xmls[@]} classes)"
+}
+
+baixados() {
+  grep -c '^Download ' "$log" || true
+}
+
+case "$modo" in
+  check)
+    echo "== ./gradlew check =="
+    ./gradlew check "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo
+    echo "== Totais do check (app/*/build/test-results/test) =="
+    totais '*/build/test-results/test/*'
+    if [ "$rc" -eq 0 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
+      echo "RESULTADO: OK - check ($onde): testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados, downloads=$(baixados)"
+      exit 0
+    fi
+    echo "RESULTADO: FALHA - check (gradle saiu com $rc, testes=$t_tests falhas=$t_falhas erros=$t_erros)"
+    exit 1
+    ;;
+
+  integration)
+    echo "== O check inclui integrationTest? (precisa ser 0) =="
+    if ! saida="$(./gradlew check --dry-run "${args[@]}" 2>&1)"; then
+      printf '%s\n' "$saida" | tail -n 20
+      echo "RESULTADO: FALHA - o dry-run do check não rodou"
+      exit 1
+    fi
+    n="$(printf '%s\n' "$saida" | grep -c integrationTest || true)"
+    echo "./gradlew check --dry-run | grep -c integrationTest = $n"
+    if [ "$n" != "0" ]; then
+      echo "RESULTADO: FALHA - integrationTest apareceu no check ($n linhas)"
+      exit 1
+    fi
+    echo
+    echo "== ./gradlew :order:integrationTest =="
+    ./gradlew :order:integrationTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo
+    echo "== Totais do integrationTest (app/order/build/test-results/integrationTest) =="
+    totais '*/build/test-results/integrationTest/*'
+
+    versao="$(printf '%s\n' "${xmls[@]}" | grep 'PostgresVersionTest' || true)"
+    pg_ok=0
+    if [ -n "$versao" ]; then
+      v_tests="$(soma tests "$versao")"
+      v_falhas="$(soma failures "$versao")"
+      v_erros="$(soma errors "$versao")"
+      v_ign="$(soma skipped "$versao")"
+      echo "PostgresVersionTest: testes=$v_tests falhas=$v_falhas erros=$v_erros ignorados=$v_ign (o teste exige que SELECT version() comece com PostgreSQL 18.7)"
+      if [ "$v_tests" -ge 1 ] && [ "$v_falhas" -eq 0 ] && [ "$v_erros" -eq 0 ] && [ "$v_ign" -eq 0 ]; then
+        pg_ok=1
+      fi
+    else
+      echo "PostgresVersionTest: sem XML, o teste não rodou"
+    fi
+    if [ "${#xmls[@]}" -gt 0 ]; then
+      echo "Flyway: $(grep -h -o -m1 'Database: jdbc:postgresql[^)]*)' "${xmls[@]}" 2>/dev/null | head -n 1 || true)"
+    fi
+    echo "postgres sobrando: $(pgrep -u "$(id -u)" -x postgres | wc -l) processo(s) (esperado 0)"
+
+    if [ "$rc" -eq 0 ] && [ "$pg_ok" -eq 1 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
+      echo "RESULTADO: OK - integrationTest em PostgreSQL 18.7 ($onde): testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados, downloads=$(baixados)"
+      exit 0
+    fi
+    echo "RESULTADO: FALHA - integrationTest (gradle saiu com $rc, PostgresVersionTest ok=$pg_ok, testes=$t_tests falhas=$t_falhas erros=$t_erros)"
+    exit 1
+    ;;
+
+  *)
+    echo "modo desconhecido: $modo (use check ou integration)" >&2
+    exit 2
+    ;;
+esac
