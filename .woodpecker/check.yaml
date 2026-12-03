@@ -1,10 +1,33 @@
-# Quality gate de CI (pedido do Architect ao DevOps): roda `./gradlew check` em
-# pull_request. É o MESMO gate do publish — detekt + testes + JaCoCo
-# (LINE>=80% BRANCH>=70%) + ArchUnit. Testes usam H2 in-memory
-# (app/*/src/test/resources/application.yml), então não precisa do cluster k3s.
+# Quality gate de CI em pull_request, DENTRO das imagens do projeto (ADR
+# docs/adr/0006, revisão de 2026-12-03): a prova de "passa" antes do merge vem do
+# log deste pipeline, que roda nas imagens uncle-bob-dev e uncle-bob-qa, e não de
+# uma imagem oficial do Gradle nem do pod do OpenBot.
+#
+#   check             ./gradlew check, na uncle-bob-dev (detekt + testes + JaCoCo
+#                     LINE>=80% BRANCH>=70% + ArchUnit, H2 in-memory)
+#   integration-test  :order:integrationTest, na uncle-bob-qa (PostgreSQL 18.7
+#                     embutido, como o PR #9). O script confere antes que o
+#                     `check` não inclui o integrationTest.
+#
+# Cada step imprime no log onde rodou (uid, sistema, GRADLE_USER_HOME, psql, e a
+# referência da imagem, que vem da mesma âncora do campo `image`) e os totais de
+# testes lidos dos XMLs do Gradle. A última linha é `RESULTADO: OK` ou
+# `RESULTADO: FALHA`, legível pela API do Woodpecker sem token.
 #
 # Pitest fica FORA do `check` de propósito (AGENTS.md: checagem cara, roda à
 # parte via ./gradlew pitest).
+#
+# Imagens: hoje fixadas por tag de SHA e digest (6e6f475, o último push da main
+# que construiu as duas), porque a tag móvel `main` só passa a existir depois do
+# primeiro push da main com o images.yaml novo. A troca para `:main` é o PR
+# seguinte, de duas linhas. Com a tag móvel, o step precisa de `pull: true`, senão
+# o nó reaproveita a imagem antiga.
+#
+# Imagem defasada: o cache de dependências é o do último push da main que mudou
+# build.gradle.kts, libs.versions.toml ou images/. Se o PR muda dependência, o
+# Gradle baixa o que falta (os steps NÃO usam --offline) e o log diz quantos
+# downloads houve. Se o PR muda images/, quem prova o Dockerfile novo é o
+# build-images-pr do images.yaml.
 #
 # Só pull_request, sem `push`: todo caminho até a main é via PR, e um push numa
 # branch com PR aberto rodaria o gate duas vezes por commit. ATENÇÃO: num evento
@@ -19,15 +42,33 @@
 # mantém 3Gi (o 000101 já tinha confirmado requests 2560Mi e limit 3Gi;
 # LimitRange default 4Gi, sem max, um workflow por vez). Não li o cluster.
 #
+# Em `commands` não pode sobrar a sintaxe cifrão-e-chaves de shell: o Woodpecker a
+# troca pelo valor antes do step e, se a variável não é dele, vira texto vazio. A
+# lógica de shell fica em .woodpecker/scripts/gradle-in-image.sh.
+#
 # Obs.: o disparo do webhook do Woodpecker é do devops.infra; este arquivo só
 # define o que roda quando o pipeline dispara.
+
+variables:
+  - &dev_image 'ghcr.io/george-bonespirito/uncle-bob-dev:6e6f4750463f6d27c011be93c6ca66b8b2f9ae9c@sha256:7a94025c6e442c101235fe963e58f9dd62620b653fd4de5f6d83aa99372174fa'
+  - &qa_image 'ghcr.io/george-bonespirito/uncle-bob-qa:6e6f4750463f6d27c011be93c6ca66b8b2f9ae9c@sha256:37fb6e1835e671351a30393295107735341849a0854cca8883ee6025533cb9b3'
+
 when:
   - event: pull_request
 
 steps:
+  # As imagens rodam como uid 1000 (USER dev). O clone do Woodpecker pode ser
+  # root: este step abre a leitura e passa o dono para o 1000, como no images.yaml.
+  - name: prepare-workspace
+    image: alpine:3.20
+    commands:
+      - chmod -R a+rX .
+      - chown -R 1000:1000 .
+
   - name: check
-    image: gradle:8.10-jdk21
-    directory: app
+    image: *dev_image
+    environment:
+      STEP_IMAGE: *dev_image
     backend_options:
       kubernetes:
         resources:
@@ -36,4 +77,18 @@ steps:
           limits:
             memory: 3Gi
     commands:
-      - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+      - bash .woodpecker/scripts/gradle-in-image.sh check
+
+  - name: integration-test
+    image: *qa_image
+    environment:
+      STEP_IMAGE: *qa_image
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
+    commands:
+      - bash .woodpecker/scripts/gradle-in-image.sh integration

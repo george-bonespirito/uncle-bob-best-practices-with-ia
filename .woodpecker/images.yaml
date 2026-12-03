@@ -4,6 +4,16 @@
 # constroem antes do merge). Tag = CI_COMMIT_SHA. Não há tag `latest`: a qa não
 # depende mais de uma dev já publicada.
 #
+# Tag móvel `main`: na main, cada imagem sai com duas tags no mesmo push (o SHA e
+# `main`, o mesmo digest). O .woodpecker/check.yaml roda o check e o
+# integrationTest dos PRs nessas imagens. O push da main só publica quando o
+# images.yaml dispara (mudou images/, build.gradle.kts, libs.versions.toml...), então
+# `main` aponta para o último push que mexeu na toolchain, e é isso que o cache de
+# dependências precisa. A tag sobe no build, ANTES do prove-contract: se o
+# prove-contract falhar, `main` já aponta para uma imagem ruim e os PRs seguintes
+# falham alto (não silenciosamente) até o próximo push bom da main. O nome vai entre
+# aspas CSV (name=a,b entre aspas) porque o buildctl separa as opções por vírgula.
+#
 # Secrets (Woodpecker, via from_secret — nunca em arquivo):
 #   - ghcr_user  → george-bonespirito (devops.infra-000099)
 #   - ghcr_token → PAT escopo write:packages
@@ -143,7 +153,7 @@ steps:
           auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n')
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}\n' "$auth" > "$DOCKER_CONFIG/config.json"
         )
-      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=dev --output type=image,name=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA},push=true --export-cache type=registry,ref=ghcr.io/george-bonespirito/uncle-bob-cache:${CI_COMMIT_SHA},mode=max
+      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=dev --output type=image,\"name=ghcr.io/$GHCR_OWNER/uncle-bob-dev:${CI_COMMIT_SHA},ghcr.io/$GHCR_OWNER/uncle-bob-dev:main\",push=true --export-cache type=registry,ref=ghcr.io/george-bonespirito/uncle-bob-cache:${CI_COMMIT_SHA},mode=max
     when:
       - event: push
         branch: main
@@ -180,7 +190,7 @@ steps:
           auth=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\n')
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}\n' "$auth" > "$DOCKER_CONFIG/config.json"
         )
-      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,name=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA},push=true --import-cache type=registry,ref=ghcr.io/george-bonespirito/uncle-bob-cache:${CI_COMMIT_SHA}
+      - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,\"name=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA},ghcr.io/$GHCR_OWNER/uncle-bob-qa:main\",push=true --import-cache type=registry,ref=ghcr.io/george-bonespirito/uncle-bob-cache:${CI_COMMIT_SHA}
     when:
       - event: push
         branch: main
