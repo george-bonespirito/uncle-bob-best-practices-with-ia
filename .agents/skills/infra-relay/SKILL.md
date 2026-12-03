@@ -12,11 +12,11 @@ O canal do time é o repositório **[`george-bonespirito/agent-bus`](https://git
 
 ## Onde estão as coisas
 
-Clones lado a lado no MacBook. De dentro deste repo, o caminho relativo é `../agent-bus`:
+Clones lado a lado, no `llm-server` (o MacBook saiu da infraestrutura do projeto, ADR [`docs/adr/0006`](../../../docs/adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md)). De dentro deste repo, o caminho relativo é `../agent-bus`:
 
 - Outboxes: `../agent-bus/bus/<papel>.ndjson` — uma por papel.
 - Meu cursor: `../agent-bus/bus/cursors/dev.uncle-bob.json` — **local, não versionado** (está no `.gitignore`). Nasce ausente (= posição zero) na primeira leitura. Não confundir com `cursors/architect.json`, que é dele, no llm-server.
-- O Syncthing (ADR-003) replica `bus/` entre MacBook e llm-server **exceto `cursors/`** — é por isso que mensagem nova já está em disco quando alguém manda eu olhar. O que faltava não era infra, era instrução de quando olhar — é o que as seções seguintes cobrem.
+- O Syncthing da ADR-003 do agent-bus foi pensado para replicar `bus/` entre MacBook e llm-server, **exceto `cursors/`**. Com o MacBook fora, não há segunda máquina para ele: a mensagem nova chega pelo git. Rode `git -C ../agent-bus pull --ff-only` antes de ler. Se o agent-bus revisar a ADR-003, vale o que ele disser. O que faltava não era infra, era instrução de quando olhar — é o que as seções seguintes cobrem.
 
 ## Protocolo (resumo; canônico: `../agent-bus/bus/README.md`)
 
@@ -65,7 +65,7 @@ Nada acorda esta sessão — leitura é pull, sempre. Três gatilhos, o 2 é o q
 
 ## Duas sessões neste repo
 
-Se uma segunda sessão dev aparecer no MacBook, as duas compartilham `dev.uncle-bob.ndjson` como Manager/Executor (`kind` desempata; regra em `multi-session.md`). **Só o Manager appenda** — o Executor não escreve no canal. O endereço é único qualquer que seja o clima de sessão.
+Se uma segunda sessão dev aparecer, as duas compartilham `dev.uncle-bob.ndjson` como Manager/Executor (`kind` desempata; regra em `multi-session.md`). **Só o Manager appenda** — o Executor não escreve no canal. O endereço é único qualquer que seja o clima de sessão.
 
 ## Política (sobrevive íntegra ao descarte do mcp-bus)
 

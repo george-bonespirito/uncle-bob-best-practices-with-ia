@@ -4,7 +4,7 @@ Repositório do domínio Order Processing (supply chain reference) + pipeline de
 
 ## Estado
 
-Domínio em `app/`: design completo, implementação iniciada (vertical slice Bulk Import em `:order`). O que existe: Gradle multi-projeto (Kotlin DSL), Spring Boot 3.3, Flyway, 11 `.feature` Gherkin (10 `@pending`), `Dockerfile` + `compose.yaml` (issue #70). O que **não** existe: cliente Kafka, Actuator, worker-polling/Conductor, porta configurada (default 8080), testes de integração Saga. Rastreador vivo: [`app/docs/specs/order-processing-prd.md` seção 7](app/docs/specs/order-processing-prd.md) ("Partes cinzentas").
+Domínio em `app/`: design completo, implementação iniciada (vertical slice Bulk Import em `:order`). O que existe: Gradle multi-projeto (Kotlin DSL), Spring Boot 3.3, Flyway, 11 `.feature` Gherkin (10 `@pending`), imagens `dev`/`qa` em `images/` (ADR `docs/adr/0006`), task `:order:integrationTest` em PostgreSQL 18.7 embutido. O que **não** existe: cliente Kafka, Actuator, worker-polling/Conductor, porta configurada (default 8080), testes de integração Saga. Rastreador vivo: [`app/docs/specs/order-processing-prd.md` seção 7](app/docs/specs/order-processing-prd.md) ("Partes cinzentas").
 
 Transcrição em `doc/transcripts/`: `build.mjs` limpa `transcript-1.txt` → `uncle-bob-software-fundamentals-ai.md`. Idempotente, sem dependências.
 
@@ -29,9 +29,12 @@ cd app && ./gradlew check --no-daemon
 
 # Um teste só:
 cd app && ./gradlew :order:test --tests "com.bonespirito.order.domain.policy.ParsedRowTest"
+
+# Rodada em banco real (PostgreSQL 18.7 embutido, fora do check):
+cd app && ./gradlew :order:integrationTest --no-daemon
 ```
 
-Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. Testes rodam em H2 in-memory (`app/*/src/test/resources/application.yml`) — `check` não precisa do cluster k3s.
+Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. Testes rodam em H2 in-memory (`app/*/src/test/resources/application.yml`) — `check` não precisa do cluster k3s. A `integrationTest` sobe e derruba o próprio PostgreSQL (revisão de 2026-12-02 da ADR `docs/adr/0006`), sem Docker.
 
 ## Convenções que o modelo não deriva
 
@@ -39,14 +42,14 @@ Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. 
 - **Diagrama**: `.drawio.svg` no mesmo PR da decisão. Hook avisa o que ficou para trás.
 - **Infra**: cluster em repo separado (`bonespirito-cluster-k3s-infra`). Coordenação via [`agent-bus`](https://github.com/george-bonespirito/agent-bus) (outbox NDJSON por papel). Skill: `.agents/skills/infra-relay/`.
 - **Enforcement de contexto de vendor** (ADR-005 do agent-bus): nenhum `CLAUDE.md`/`CLAUDE.local.md` no repo, nenhuma referência viva a `CLAUDE.md` fora de `.vendor-context-allow`. Duas camadas, uma implementação (`scripts/check-vendor-context.sh`, fonte canônica no agent-bus): hook local (`scripts/hooks/pre-commit`, `--staged`) + CI (`.woodpecker/vendor-context.yaml`, `--all`). Instalar o hook **uma vez por clone**: `git config core.hooksPath scripts/hooks` — não vem com o commit.
-- **Build/teste**: só no MacBook (`DEVELOPER`). `ARCHITECT` (llm-server) não compila nem testa; alegação de "funciona" sem evidência não é verificada.
+- **Build/teste**: no llm-server, nas imagens `dev`/`qa` (ADR `docs/adr/0006`). Nenhuma máquina pessoal entra no caminho até o merge. Evidência de "passa" é SHA, comando e saída de dentro das imagens; até elas serem publicadas, vale a saída do pod do OpenBot no llm-server, identificada como tal. Alegação de "funciona" sem evidência não é verificada.
 - **Tracker**: GitHub Issues (público, leitura anônima). `gh` CLI. Labels mattpocock. Skill: `.agents/skills/issue-ops/`.
 - **Quality gate**: `detekt` + testes + JaCoCo (LINE≥80% BRANCH≥70%) + ArchUnit + Pitest (domain.policy.*, 80%). Pitest fica **fora** do `check` (caro, de propósito) — rode `./gradlew pitest` à parte. Skill: `.agents/skills/quality-gate/`.
 - **Gherkin**: `cucumber.filter.tags=not @pending` — remover a tag `@pending` do cenário é o gesto que o põe no check. Implementação de um cenário começa aí.
 
 ## Fronteiras
 
-- Esta sessão (`dev.uncle-bob`, MacBook, `DEVELOPER` Manager) implementa, compila, testa, abre PR no domínio.
+- Esta sessão (`dev.uncle-bob`, `DEVELOPER` Manager, no llm-server) implementa, compila, testa, abre PR no domínio.
 - Não escreve no repo de infra (`bonespirito-cluster-k3s-infra`) — `devops.infra` decide o como.
 - Não mergeia PR (só George mergeia). PR nasce `WIP:`.
 - Branch: `<tipo>/<role>/<slug>` (ex.: `feature/developer/bulk-import`).

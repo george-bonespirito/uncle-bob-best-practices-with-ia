@@ -35,7 +35,7 @@ node doc/transcripts/build.mjs
 
 Lê `doc/transcripts/transcript-1.txt`, escreve `doc/transcripts/uncle-bob-software-fundamentals-ai.md`.
 
-O Gradle em `app/` existe (`:order`, `:notifications`), e quem o executa é a sessão Developer, no MacBook. A sessão Architect, no `llm-server`, não tem ferramenta de build — então nada que venha dela sobre código em execução está verificado.
+O Gradle em `app/` roda no `llm-server`, nas imagens `dev` e `qa` (`images/`, ADR `docs/adr/0006`). Nenhuma máquina pessoal faz parte do caminho até o merge. Afirmação sobre código em execução só vale com SHA, comando e saída de dentro dessas imagens; até elas serem publicadas, vale a saída do pod do OpenBot no `llm-server`, identificada como tal.
 
 ## Por onde começar a ler
 

@@ -19,21 +19,24 @@ Contrato: no commit em que a imagem foi construída, `cd app && ./gradlew check
 
 ## `qa`
 
-Parte do estágio `dev` e acrescenta o cliente `psql`. O PostgreSQL **não** entra
-na imagem — roda em container separado, descartável e sem volume.
+Parte do estágio `dev` e acrescenta o cliente `psql`. Nenhum PostgreSQL roda como
+serviço da imagem, e não há container ao lado.
 
 ### PostgreSQL (rodada em banco real)
 
-- Imagem: `postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328`
-  (manifest multi-arch, fixada por digest; mesma major do cluster, 18).
-- O container é descartável e sem volume. Como o pod sobe o Postgres ao lado é
-  decisão do `devops.infra` — não há manifest de cluster aqui.
+A rodada em banco real é a task `:order:integrationTest`, fora do `check`
+(revisão de 2026-12-02 da ADR [`docs/adr/0006`](../docs/adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md)):
 
-Variáveis para a rodada em banco real (o `check` continua em H2):
+```bash
+cd app && ./gradlew :order:integrationTest --no-daemon
+```
 
-| Variável | Valor |
-|---|---|
-| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/order` |
-| `SPRING_DATASOURCE_USERNAME` | usuário do Postgres |
-| `SPRING_DATASOURCE_PASSWORD` | senha do Postgres |
-| `SPRING_DATASOURCE_DRIVER_CLASS_NAME` | `org.postgresql.Driver` |
+- O próprio teste sobe um PostgreSQL 18.7 embutido (binários do
+  `embedded-postgres` da zonky, dependência de teste do Gradle) numa porta livre e
+  o derruba no fim. Sem Docker.
+- A versão fica fixada em 18.7 em `app/gradle/libs.versions.toml`, até a minor do
+  cluster ser confirmada.
+- Binários e dados ficam em `app/order/build/embedded-pg`. Para mudar o lugar:
+  variável `EMBEDDED_POSTGRES_DIR` ou `-Pembedded.postgres.dir`. O diretório
+  precisa ser gravável pelo uid 1000.
+- O `check` continua em H2 e não roda essa task.

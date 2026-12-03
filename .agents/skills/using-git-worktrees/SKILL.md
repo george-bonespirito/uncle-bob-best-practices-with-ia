@@ -13,9 +13,11 @@ houver nativo.
 **Princípio central:** detecte isolamento existente primeiro. Depois mecanismo
 nativo. Depois fallback git. Nunca brigue com o harness.
 
-Neste repo, o motivador é concreto: múltiplas sessões dividem o mesmo clone no
-MacBook (`dev.uncle-bob`), e um commit já caiu na branch errada por isso —
-ver [ADR 0004](../../../docs/adr/0004-worktree-isolado-por-sessao.md).
+Neste repo, o motivador é concreto: múltiplas sessões já dividiram o mesmo
+clone (`dev.uncle-bob`, quando ele rodava no MacBook), e um commit caiu na
+branch errada por isso — ver [ADR 0004](../../../docs/adr/0004-worktree-isolado-por-sessao.md).
+O MacBook saiu (ADR [`docs/adr/0006`](../../../docs/adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md));
+o risco continua igual para sessões que dividem um clone no `llm-server`.
 
 **Anuncie no início:** "Estou usando a skill using-git-worktrees pra isolar o workspace."
 
