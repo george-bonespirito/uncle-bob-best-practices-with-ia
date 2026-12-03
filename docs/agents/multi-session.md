@@ -80,7 +80,7 @@ Esta seção já foi sobre nomes de sessão — qual nome mantinha qual role, e 
 
 **Nota 2026-12-02: a premissa desta seção caiu.** O MacBook saiu da infraestrutura do projeto ([ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md)). O `llm-server` agora compila e testa: há JDK 21 e Gradle no pod do OpenBot e nas imagens `dev`/`qa`. O texto acima fica como histórico. Duas consequências:
 
-- **Evidência de "passa" depende de onde roda, não de quem roda.** Vale SHA, comando e saída de dentro das imagens. Até elas serem publicadas, vale a saída do pod do OpenBot, identificada como tal. Afirmação sem essa evidência continua não verificada, venha de que role vier.
+- **Evidência de "passa" depende de onde roda, não de quem roda.** Vale SHA, comando e saída de dentro das imagens. Até elas serem publicadas, vale a saída do pod do OpenBot, identificada como tal. Afirmação sem essa evidência continua não verificada, venha de que role vier. (2026-12-03: as imagens foram publicadas, mas a regra que vale agora está em "Ciclo de uma tarefa", abaixo.)
 - **A atribuição de role por máquina acabou.** Todas as sessões rodam no `llm-server`, então a máquina não distingue mais `ARCHITECT` de `DEVELOPER`. No lugar dela, por decisão do George, a role é a do **perfil do agente no OpenBot**, que ele configura, e a identidade é a que o OpenBot autentica no canal `lab.bonespirito.com`. No agent-bus, vale um agente escritor por outbox, nomeado pelo George. Ver a nota de 2026-12-02 na [ADR 0002](../adr/0002-george-atribui-identidade-e-role-das-sessoes.md).
 
 ### Sessão que não está no registro (até o cutover)
@@ -137,6 +137,29 @@ Preserva o filtro por tipo que já existe e mostra o dono em `git branch -r`, an
 **Corpo do PR identifica a sessão.** Todas usam a mesma conta do GitHub, então todo PR, commit e merge sai como `george-bonespirito` — sem isso não há como saber quem abriu o quê.
 
 **Não toque na branch de outra sessão.** Se o trabalho colide, fale com ela pelo barramento e reconcilie do seu lado.
+
+## Ciclo de uma tarefa
+
+Decisão do George em 2026-12-03 ([ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md), revisão de 2026-12-03). Uma tarefa só está **concluída** quando a imagem dela está implantada no ambiente e verificada. O merge não espera o deploy, para a esteira não parar. O fechamento da issue espera.
+
+| Estado | Quando entra | Quem move |
+|---|---|---|
+| **liberada para merge** | CI verde no PR e QA APROVADO, com evidência: SHA, comando, saída e onde rodou | Architect, que libera e pede o merge com o link do PR |
+| **mergeada** | PR mergeado na main | George |
+| **publicada** | Pipeline da main verde e imagem no GHCR com o SHA do merge | Developer confere |
+| **implantada e verificada** (= concluída) | O manifesto do infra aponta o digest da imagem do merge, o ArgoCD mostra `Synced`/`Healthy` com ao menos 1 réplica pronta e o serviço responde | QA confere e fecha a issue; Developer acompanha |
+
+- **O PR usa `Refs #N`**, nunca `Closes`, `Fixes` ou `Resolves`. Assim a issue não fecha sozinha no merge.
+- **Tarefa sem imagem** (docs, CI, skill) conclui em **publicada**: pipeline da main verde.
+- **Falha depois do deploy vira tarefa nova**, com issue própria. Não reabre o PR mergeado e não trava a fila.
+- **Evidência antes do merge:** saída do pod do OpenBot, identificada como tal, mais o CI verde. Vale até o `devops.infra` entregar a execução de Dev e QA dentro das imagens. Depois disso, volta a valer só a saída de dentro das imagens.
+
+> **Lacuna conhecida (2026-12-03):** hoje não dá para chegar a "implantada e verificada".
+> - O pod do OpenBot não alcança o ArgoCD nem o serviço.
+> - O bump do digest em `bases/ms-order` é manual.
+> - O `ms-order` está em `replicas: 0` por decisão do George.
+>
+> O George aprovou o pedido ao `devops.infra` (bump automático, leitura do ArgoCD, verificação pós-deploy). Até a entrega, tarefas com imagem param em **publicada**, com a issue aberta.
 
 ## Documentação
 

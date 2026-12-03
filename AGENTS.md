@@ -42,7 +42,8 @@ Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. 
 - **Diagrama**: `.drawio.svg` no mesmo PR da decisão. Hook avisa o que ficou para trás.
 - **Infra**: cluster em repo separado (`bonespirito-cluster-k3s-infra`). Coordenação via [`agent-bus`](https://github.com/george-bonespirito/agent-bus) (outbox NDJSON por papel). Skill: `.agents/skills/infra-relay/`.
 - **Enforcement de contexto de vendor** (ADR-005 do agent-bus): nenhum `CLAUDE.md`/`CLAUDE.local.md` no repo, nenhuma referência viva a `CLAUDE.md` fora de `.vendor-context-allow`. Duas camadas, uma implementação (`scripts/check-vendor-context.sh`, fonte canônica no agent-bus): hook local (`scripts/hooks/pre-commit`, `--staged`) + CI (`.woodpecker/vendor-context.yaml`, `--all`). Instalar o hook **uma vez por clone**: `git config core.hooksPath scripts/hooks` — não vem com o commit.
-- **Build/teste**: no llm-server, nas imagens `dev`/`qa` (ADR `docs/adr/0006`). Nenhuma máquina pessoal entra no caminho até o merge. Evidência de "passa" é SHA, comando e saída de dentro das imagens; até elas serem publicadas, vale a saída do pod do OpenBot no llm-server, identificada como tal. Alegação de "funciona" sem evidência não é verificada.
+- **Build/teste**: no llm-server, nas imagens `dev`/`qa` (ADR `docs/adr/0006`). Nenhuma máquina pessoal entra no caminho até o merge. Evidência de "passa" é SHA, comando, saída e onde rodou. Alegação de "funciona" sem evidência não é verificada.
+- **Ciclo da tarefa**: estados, quem move cada um, evidência antes do merge e quando a tarefa conclui (imagem implantada e verificada). PR referencia a issue com `Refs #N`. Fonte: [`docs/agents/multi-session.md`](docs/agents/multi-session.md), "Ciclo de uma tarefa".
 - **Tracker**: GitHub Issues (público, leitura anônima). `gh` CLI. Labels mattpocock. Skill: `.agents/skills/issue-ops/`.
 - **Quality gate**: `detekt` + testes + JaCoCo (LINE≥80% BRANCH≥70%) + ArchUnit + Pitest (domain.policy.*, 80%). Pitest fica **fora** do `check` (caro, de propósito) — rode `./gradlew pitest` à parte. Skill: `.agents/skills/quality-gate/`.
 - **Gherkin**: `cucumber.filter.tags=not @pending` — remover a tag `@pending` do cenário é o gesto que o põe no check. Implementação de um cenário começa aí.
@@ -57,7 +58,7 @@ Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. 
 
 ## Ponteiros
 
-- Política de time (identidade, autoridade, trabalho paralelo): [`docs/agents/multi-session.md`](docs/agents/multi-session.md)
+- Política de time (identidade, autoridade, trabalho paralelo, ciclo da tarefa): [`docs/agents/multi-session.md`](docs/agents/multi-session.md)
 - Tracker e triagem: [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)
 - Domain docs: [`app/CONTEXT-MAP.md`](app/CONTEXT-MAP.md), [`app/docs/adr/`](app/docs/adr/), [`app/<ctx>/CONTEXT.md`](app/order/CONTEXT.md)
 - Skills: `.agents/skills/` (fonte) + symlink `.claude/skills/`
