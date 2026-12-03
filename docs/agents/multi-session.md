@@ -140,26 +140,30 @@ Preserva o filtro por tipo que já existe e mostra o dono em `git branch -r`, an
 
 ## Ciclo de uma tarefa
 
-Decisão do George em 2026-12-03 ([ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md), revisão de 2026-12-03). Uma tarefa só está **concluída** quando a imagem dela está implantada no ambiente e verificada. O merge não espera o deploy, para a esteira não parar. O fechamento da issue espera.
+Decisão do George em 2026-12-03 ([ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rodam-no-llm-server-em-imagens-especializadas.md), revisões de 2026-12-03). Uma tarefa só está **concluída** quando a imagem dela está implantada no ambiente e verificada. O merge não espera o deploy, para a esteira não parar. O fechamento da issue espera.
 
 | Estado | Quando entra | Quem move |
 |---|---|---|
-| **liberada para merge** | CI verde no PR e QA APROVADO, com evidência: SHA, comando, saída e onde rodou | Architect, que libera e pede o merge com o link do PR |
+| **liberada para merge** | CI do PR verde, com `RESULTADO: OK` na última linha dos steps `check` e `integration-test`, e QA APROVADO citando esse log | Architect, que libera e pede o merge com o link do PR |
 | **mergeada** | PR mergeado na main | George |
 | **publicada** | Pipeline da main verde e imagem no GHCR com o SHA do merge | Developer confere |
-| **implantada e verificada** (= concluída) | O manifesto do infra aponta o digest da imagem do merge, o ArgoCD mostra `Synced`/`Healthy` com ao menos 1 réplica pronta e o serviço responde | QA confere e fecha a issue; Developer acompanha |
+| **implantada e verificada** (= concluída) | O step `verify-deploy` do pipeline da main termina em `RESULTADO: OK` com ao menos 1 réplica pronta: o digest do merge no Deployment, o ArgoCD em `Synced`/`Healthy` e a porta 8080 respondendo. "Aplicado, sem réplica" não conta | QA confere no log e fecha a issue; Developer acompanha |
 
 - **O PR usa `Refs #N`**, nunca `Closes`, `Fixes` ou `Resolves`. Assim a issue não fecha sozinha no merge.
 - **Tarefa sem imagem** (docs, CI, skill) conclui em **publicada**: pipeline da main verde.
 - **Falha depois do deploy vira tarefa nova**, com issue própria. Não reabre o PR mergeado e não trava a fila.
-- **Evidência antes do merge:** saída do pod do OpenBot, identificada como tal, mais o CI verde. Vale até o `devops.infra` entregar a execução de Dev e QA dentro das imagens. Depois disso, volta a valer só a saída de dentro das imagens.
+- **Evidência antes do merge** é o log do Woodpecker no PR (`.woodpecker/check.yaml`):
+  - o step `check` roda na imagem `uncle-bob-dev`;
+  - o step `integration-test` roda na imagem `uncle-bob-qa`;
+  - a última linha de cada um é `RESULTADO: OK`.
 
-> **Lacuna conhecida (2026-12-03):** hoje não dá para chegar a "implantada e verificada".
-> - O pod do OpenBot não alcança o ArgoCD nem o serviço.
-> - O bump do digest em `bases/ms-order` é manual.
-> - O `ms-order` está em `replicas: 0` por decisão do George.
+  Quem libera cita o número do pipeline e o link do log. A saída do pod do OpenBot não vale como evidência.
+
+> **Lacuna conhecida (atualizada em 2026-12-03):** hoje nenhuma tarefa do `ms-order` chega a "implantada e verificada". O `ms-order` está em `replicas: 0` por decisão do George, até ele religar o serviço, o que depende do Kafka. O resto já existe:
+> - o ArgoCD Image Updater troca o digest sozinho (ADR-038 do repo de infra);
+> - o `verify-deploy` lê o ArgoCD e o Deployment de dentro do cluster.
 >
-> O George aprovou o pedido ao `devops.infra` (bump automático, leitura do ArgoCD, verificação pós-deploy). Até a entrega, tarefas com imagem param em **publicada**, com a issue aberta.
+> Até o George religar, tarefas com imagem param em **publicada**, com a issue aberta.
 
 ## Documentação
 
