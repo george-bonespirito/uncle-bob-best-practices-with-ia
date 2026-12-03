@@ -35,7 +35,7 @@ node doc/transcripts/build.mjs
 
 Lê `doc/transcripts/transcript-1.txt`, escreve `doc/transcripts/uncle-bob-software-fundamentals-ai.md`.
 
-O Gradle em `app/` roda no `llm-server`, nas imagens `dev` e `qa` (`images/`, ADR `docs/adr/0006`). Nenhuma máquina pessoal faz parte do caminho até o merge. Afirmação sobre código em execução só vale com SHA, comando e saída de dentro dessas imagens; até elas serem publicadas, vale a saída do pod do OpenBot no `llm-server`, identificada como tal.
+O Gradle em `app/` roda no `llm-server`, nas imagens `dev` e `qa` (`images/`, ADR `docs/adr/0006`). Nenhuma máquina pessoal faz parte do caminho até o merge. Afirmação sobre código em execução só vale com SHA, comando e saída. O que vale como evidência antes do merge, e quando uma tarefa está concluída, está em [`docs/agents/multi-session.md`](docs/agents/multi-session.md), seção "Ciclo de uma tarefa".
 
 ## Por onde começar a ler
 

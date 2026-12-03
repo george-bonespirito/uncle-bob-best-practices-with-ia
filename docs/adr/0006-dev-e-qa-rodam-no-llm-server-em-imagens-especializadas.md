@@ -125,3 +125,31 @@ O pipeline é `.woodpecker/images.yaml`, com BuildKit rootless (ADR-037 do repo 
 **Por que.** Um arquivo com estágios faz o `check` do estágio `cache` rodar uma vez só para as duas imagens, e a `qa` herda da `dev` sem depender de uma `dev` já publicada.
 
 **O que não muda.** O conteúdo de cada imagem, o contrato da `dev` e a regra de evidência. Enquanto as imagens não estiverem publicadas, a evidência continua sendo a saída do pod do OpenBot, identificada como tal.
+
+## Revisão (2026-12-03): a evidência antes do merge e o que é "pronto"
+
+Decisão do George no canal `lab.bonespirito.com`, em 2026-12-03 (opção A).
+
+**O que muda.**
+
+- **Evidência antes do merge.** O corpo diz que, depois de publicadas as imagens, só vale a saída de dentro delas. As imagens foram publicadas em 2026-12-03 (pipeline #53 do Woodpecker, main `6e6f475`), mas Dev e QA ainda não têm onde rodar dentro delas: essa execução é do `devops.infra` (`architect-000189`). Até ela existir, antes do merge vale a saída do pod do OpenBot no llm-server, identificada como tal, **mais** o CI verde. O Woodpecker já roda o `check` dentro do build da imagem. Quando a execução nas imagens for entregue, volta a valer a regra do corpo.
+- **"Pronto".** O merge deixa de ser o fim da tarefa. Uma tarefa só está **concluída** quando a imagem do serviço está implantada no ambiente e verificada, com Dev e QA acompanhando. O merge não espera o deploy, e o fechamento da issue espera. Os estados e quem move cada um ficam em [`docs/agents/multi-session.md`](../agents/multi-session.md), seção "Ciclo de uma tarefa".
+
+**Por que.**
+
+- A regra estrita deixaria Dev e QA sem como liberar tarefa até a entrega do `devops.infra`, e a esteira pararia.
+- A prova de que a aplicação funciona é o deploy verificado, não o teste antes do merge. A evidência antes do merge vira um gate, não a conclusão.
+
+**O que custa.**
+
+- Até a execução nas imagens, a evidência de Dev e QA fica fora da toolchain versionada. Quem a amarra ao commit é o CI verde.
+- O deploy do `ms-order` ainda não fecha sozinho:
+  - o bump do digest em `bases/ms-order` (repo de infra) é manual;
+  - do pod do OpenBot, Dev e QA não leem o ArgoCD nem alcançam o serviço;
+  - o `ms-order` está em `replicas: 0`, por decisão do George.
+- O George aprovou em 2026-12-03 o pedido ao `devops.infra`: bump automático, leitura do ArgoCD e verificação pós-deploy. Até a entrega, tarefas do `ms-order` param em "publicada", com a issue aberta.
+
+**Alternativas rejeitadas.**
+
+- **Só a saída de dentro das imagens (B):** para Dev e QA sem ganho, porque a prova forte agora vem depois do deploy.
+- **Só a saída do CI (C):** o CI roda o `check`, mas não a `integrationTest` nem a verificação do QA.
