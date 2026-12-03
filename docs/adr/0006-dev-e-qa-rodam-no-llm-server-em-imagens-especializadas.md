@@ -153,3 +153,39 @@ Decisão do George no canal `lab.bonespirito.com`, em 2026-12-03 (opção A).
 
 - **Só a saída de dentro das imagens (B):** para Dev e QA sem ganho, porque a prova forte agora vem depois do deploy.
 - **Só a saída do CI (C):** o CI roda o `check`, mas não a `integrationTest` nem a verificação do QA.
+
+## Revisão (2026-12-03): a evidência antes do merge é o log do CI do PR, rodado dentro das imagens
+
+Decisão do George no canal `lab.bonespirito.com`, em 2026-12-03: resolver sem depender do `devops.infra`. Quem entregou foi o [PR #15](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/pull/15), e a prova é o pipeline #65 do Woodpecker. Esta revisão encerra a regra provisória da revisão anterior e resolve a [issue #14](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/14).
+
+**O que muda.**
+
+- **A evidência antes do merge é o log do Woodpecker no PR** (`.woodpecker/check.yaml`):
+  - o step `check` roda `./gradlew check` na imagem `uncle-bob-dev`;
+  - o step `integration-test` roda `:order:integrationTest` na imagem `uncle-bob-qa`, com o PostgreSQL 18.7 embutido;
+  - cada step imprime onde rodou (uid, sistema, imagem com digest) e os totais de testes. A última linha é `RESULTADO: OK` ou `RESULTADO: FALHA`.
+- **A saída do pod do OpenBot deixa de valer como evidência.** Dev e QA podem usar o pod para trabalhar, mas não para liberar o merge.
+- **A regra provisória da revisão anterior acabou** (a saída do pod mais o CI verde). O pedido ao `devops.infra` de execução nas imagens (`architect-000189`) deixa de ser necessário para isso.
+- **O resto da revisão anterior continua valendo.** "Pronto" é a imagem implantada e verificada. Os estados ficam em [`docs/agents/multi-session.md`](../agents/multi-session.md), seção "Ciclo de uma tarefa".
+
+**Por que.**
+
+- O Woodpecker já roda num pod do cluster, sem Docker e sem `privileged`. Para rodar dentro das imagens do projeto, bastou trocar a imagem dos steps. Não precisou de nada novo da infra.
+- O log do Woodpecker tem três vantagens sobre a saída do pod:
+  - fica preso ao SHA do PR;
+  - sai da toolchain versionada;
+  - qualquer um lê pela API, sem token.
+
+  A saída do pod depende do ambiente da plataforma e de quem a copia para o relatório.
+
+**O que custa.**
+
+- Para ter prova, Dev e QA precisam fazer push no PR. Cada rodada ocupa a fila do Woodpecker, que roda um workflow por vez.
+- As imagens do `check.yaml` estão fixadas pelo digest da main `6e6f475`. A troca para a tag móvel `main` é um PR seguinte, que precisa de `pull: true`.
+- O cache de dependências da imagem vem do último push da main que mudou a toolchain. Um PR que muda dependência baixa o que falta, e o log diz quantos downloads houve.
+- O próprio PR pode mudar o script que imprime a prova (`.woodpecker/scripts/gradle-in-image.sh`). Quem revisa o PR precisa olhar esse arquivo.
+
+**Alternativas rejeitadas.**
+
+- **Esperar o `devops.infra` entregar a execução nas imagens:** não tinha prazo, e o George decidiu não depender dela.
+- **Manter a saída do pod mais o CI verde:** deixa a prova fora da toolchain versionada.
