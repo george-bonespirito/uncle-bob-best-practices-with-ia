@@ -17,11 +17,11 @@
 # Pitest fica FORA do `check` de propósito (AGENTS.md: checagem cara, roda à
 # parte via ./gradlew pitest).
 #
-# Imagens: hoje fixadas por tag de SHA e digest (6e6f475, o último push da main
-# que construiu as duas), porque a tag móvel `main` só passa a existir depois do
-# primeiro push da main com o images.yaml novo. A troca para `:main` é o PR
-# seguinte, de duas linhas. Com a tag móvel, o step precisa de `pull: true`, senão
-# o nó reaproveita a imagem antiga.
+# Imagens: uncle-bob-dev:main e uncle-bob-qa:main, com `pull: true` (o Woodpecker
+# vira isso em imagePullPolicy Always; sem ele o nó reaproveitaria uma `main`
+# antiga). A `main` só anda no fim do push da main, depois do prove-contract e do
+# prove-qa, pelo promote-main do images.yaml. O step resolve-imagens imprime, no
+# começo de cada pipeline, o digest que a `main` resolve no registry.
 #
 # Imagem defasada: o cache de dependências é o do último push da main que mudou
 # build.gradle.kts, libs.versions.toml ou images/. Se o PR muda dependência, o
@@ -50,8 +50,8 @@
 # define o que roda quando o pipeline dispara.
 
 variables:
-  - &dev_image 'ghcr.io/george-bonespirito/uncle-bob-dev:6e6f4750463f6d27c011be93c6ca66b8b2f9ae9c@sha256:7a94025c6e442c101235fe963e58f9dd62620b653fd4de5f6d83aa99372174fa'
-  - &qa_image 'ghcr.io/george-bonespirito/uncle-bob-qa:6e6f4750463f6d27c011be93c6ca66b8b2f9ae9c@sha256:37fb6e1835e671351a30393295107735341849a0854cca8883ee6025533cb9b3'
+  - &dev_image 'ghcr.io/george-bonespirito/uncle-bob-dev:main'
+  - &qa_image 'ghcr.io/george-bonespirito/uncle-bob-qa:main'
 
 when:
   - event: pull_request
@@ -65,8 +65,18 @@ steps:
       - chmod -R a+rX .
       - chown -R 1000:1000 .
 
+  # Mostra o digest que a tag `main` resolve (e a tag de SHA que tem o mesmo
+  # digest) antes de os steps seguintes puxarem a imagem. Leitura anônima.
+  - name: resolve-imagens
+    image: alpine:3.20
+    environment:
+      IMAGE_OWNER: george-bonespirito
+    commands:
+      - sh .woodpecker/scripts/resolve-main.sh
+
   - name: check
     image: *dev_image
+    pull: true
     environment:
       STEP_IMAGE: *dev_image
     backend_options:
@@ -81,6 +91,7 @@ steps:
 
   - name: integration-test
     image: *qa_image
+    pull: true
     environment:
       STEP_IMAGE: *qa_image
     backend_options:
