@@ -6,9 +6,13 @@
 # O gate de qualidade roda ANTES do publish: nenhuma imagem vai ao GHCR sem
 # `./gradlew check` verde (detekt + testes + JaCoCo + ArchUnit, H2 in-memory).
 #
-# Tag = CI_COMMIT_SHA. O devops.infra troca bases/ms-order/ms-order.yaml
-# (replicas 0->1, tag placeholder->real) quando o pacote publicar — não precisa
-# aviso externo, ele vê o pacote no GHCR.
+# Tag = CI_COMMIT_SHA, e também a tag móvel `main` (-Djib.to.tags=main), que o
+# ArgoCD Image Updater observa para trocar o digest do ms-order no repo de infra
+# (pedido do devops.infra-000103, ADR-038 do infra). A SHA continua sendo a tag
+# de referência: `main` só existe para o Image Updater achar o digest novo.
+# O devops.infra troca bases/ms-order/ms-order.yaml (replicas 0->1, tag
+# placeholder->real) quando o pacote publicar — não precisa aviso externo, ele
+# vê o pacote no GHCR.
 #
 # Secrets (Woodpecker, criados na UI/API do próprio Woodpecker — não é o Vault
 # do agent-bus nem do infra):
@@ -50,4 +54,24 @@ steps:
       GHCR_TOKEN:
         from_secret: ghcr_token
     commands:
-      - ./gradlew :order:jib --no-daemon
+      - ./gradlew :order:jib --no-daemon -Djib.to.tags=main
+
+  # Verificação pós-deploy (ADR-038 do infra, devops.infra-000104 e 000105).
+  # Espera o Image Updater trocar o digest no repo de infra, o ArgoCD sincronizar
+  # e o rollout fechar. O resultado fica na última linha do log, `RESULTADO: OK`
+  # ou `RESULTADO: FALHA`, legível pela API do Woodpecker sem token. Com o
+  # ms-order em replicas 0, reporta "aplicado, sem replica" e não falha.
+  # O ServiceAccount deploy-verify só lê a Application e o Deployment do ms-order.
+  # O script fica em arquivo, fora deste YAML, porque o Woodpecker troca a sintaxe
+  # cifrão-e-chaves antes de rodar o step e o script usa essa sintaxe de shell.
+  # O Jib grava o digest da imagem em app/order/build/jib-image.digest.
+  - name: verify-deploy
+    image: alpine:3.20
+    environment:
+      VERIFY_TIMEOUT: "900"
+    backend_options:
+      kubernetes:
+        serviceAccountName: deploy-verify
+    commands:
+      - export DIGEST=$(cat app/order/build/jib-image.digest)
+      - sh .woodpecker/scripts/verify-deploy.sh
