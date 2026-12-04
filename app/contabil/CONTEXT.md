@@ -13,7 +13,7 @@ _Avoid_: limite (sem qualificar), crédito (sem qualificar — pode ser limite, 
 _Avoid_: saldo, crédito livre, limite disponível como campo armazenado
 
 **Credit Hold**:
-Compromisso de parte do Available Credit com um Order específico. Tem identidade própria (`creditHoldId`), que é o que a compensação recebe para liberar. Enquanto existe, o valor sai do Available Credit sem virar dívida.
+Compromisso de parte do Available Credit com um Order específico. Tem identidade própria (`creditHoldId`), que é o que a compensação recebe para liberar. Enquanto existe, o valor sai do Available Credit sem virar dívida. Tem três estados, `ACTIVE`, `CONVERTED` e `RELEASED`, e só o `ACTIVE` muda ([ADR contabil/0001](./docs/adr/0001-credit-hold-states-and-repeated-operations.md)).
 _Avoid_: bloqueio, pré-autorização, reserva de crédito (use Hold, que é o termo do contrato Kafka), lançamento
 
 **Credit Validation**:
