@@ -13,7 +13,7 @@ Identidade da Invoice. **Monotônico, com buracos tolerados**: um Order cancelad
 _Avoid_: numeração fiscal, série, sequencial contíguo, numeração sem buraco
 
 **Invoice Generation**:
-A Processing Step que este contexto executa. Além de emitir, ela é o **ponto de congelamento** do pedido: reconfere o [Product Status](../products/CONTEXT.md) antes de emitir ([ADR order/0012](../order/docs/adr/0012-partial-fulfillment-for-inactive-products.md)) e dispara a [Hold Conversion](../contabil/CONTEXT.md) no Contabil ([ADR order/0015](../order/docs/adr/0015-credit-hold-lifecycle.md)). É **hard-blocking**: falha cancela o Order e compensa crédito e estoque.
+A Processing Step que este contexto executa. Além de emitir, ela é o **ponto de congelamento** do pedido: reconfere o [Product Status](../products/CONTEXT.md) antes de emitir ([ADR order/0012](../order/docs/adr/0012-partial-fulfillment-for-inactive-products.md)) e dispara a [Hold Conversion](../contabil/CONTEXT.md) no Contabil ([ADR order/0015](../order/docs/adr/0015-credit-hold-lifecycle.md)). Falha **não** cancela sozinha: o Order fica em `INVOICING` enquanto há retry e vai para `INVOICE_FAILED` quando o retry acaba, com crédito e estoque presos até ação humana ([ADR order/0019](../order/docs/adr/0019-invoice-failed-holds-until-human-action.md), que supera a seção "falha cancela" da 0016).
 _Avoid_: emissão (sozinho, esconde as duas outras responsabilidades), faturamento como sinônimo de cobrança
 
 **Invoiced Items**:
