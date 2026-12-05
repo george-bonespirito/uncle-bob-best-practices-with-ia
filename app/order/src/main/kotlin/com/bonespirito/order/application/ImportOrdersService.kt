@@ -66,7 +66,7 @@ class ImportOrdersService(
     }
 
     private fun findDuplicateFile(fingerprint: String): ImportUploadResult.DuplicateFile? =
-        importBatches.findByUploadedFileFingerprint(fingerprint)?.let {
+        importBatches.findByActiveFingerprint(fingerprint)?.let {
             ImportUploadResult.DuplicateFile(it.id, it.status)
         }
 

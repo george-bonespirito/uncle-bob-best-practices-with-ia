@@ -17,10 +17,10 @@ class JpaImportBatchRepository internal constructor(
 
     override fun findById(id: UUID): ImportBatch? = springData.findByIdOrNull(id)
 
-    override fun findByUploadedFileFingerprint(fingerprint: String): ImportBatch? =
-        springData.findByUploadedFileFingerprint(fingerprint)
+    override fun findByActiveFingerprint(fingerprint: String): ImportBatch? =
+        springData.findByActiveFingerprint(fingerprint)
 }
 
 internal interface SpringDataImportBatchRepository : JpaRepository<ImportBatch, UUID> {
-    fun findByUploadedFileFingerprint(fingerprint: String): ImportBatch?
+    fun findByActiveFingerprint(fingerprint: String): ImportBatch?
 }
