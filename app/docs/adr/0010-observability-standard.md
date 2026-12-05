@@ -116,3 +116,16 @@ trace nem log estruturado. É decisão futura, não tomada — e inclui:
 Gatilho para revisitar: quando a imagem existir (fecho do `#70`) ou quando
 alguém for de fato rodar em produção. Até lá, o padrão define o contrato sem o
 transporte — e não deve parecer mais completo do que está.
+
+---
+
+## Nota — 2026-12-05: a oitava métrica, linhas com falha na staging
+
+A revisão de 2026-12-05 da [ADR order/0021](../../order/docs/adr/0021-applying-data-enrichment-results.md) decidiu que falha ao aplicar uma linha da `order_update_event` não vai ao DLT. A linha fica na staging, marcada como falha. Isso cria uma fila manual que nenhuma das sete métricas mostra:
+
+- a **profundidade dos `.dlt`** só vê o que falhou antes da staging;
+- a **profundidade da fila `order_update_event`** misturaria a linha com falha com a pendente, e quem lê escalaria instâncias por causa de linhas que não andam porque falharam.
+
+Pelo critério desta ADR, a linha com falha ganha métrica própria: **linhas com falha na `order_update_event`**. Ela denuncia o resultado que passou pela staging e não foi aplicado, e a ação é a resolução manual. A profundidade da fila passa a contar só as linhas pendentes. A [spec](../specs/observability-standard.md) tem as duas linhas da tabela.
+
+São oito métricas. A decisão entra aqui junto com a spec, para não repetir o descompasso que a revisão de 2026-09-15 registrou.

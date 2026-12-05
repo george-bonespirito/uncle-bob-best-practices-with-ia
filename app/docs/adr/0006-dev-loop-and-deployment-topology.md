@@ -28,3 +28,13 @@ integração com Kafka e Apicurio continua sem lugar.
 
 O que não muda: deploy de produção pelo ArgoCD, imagem publicada pelo Jib, e
 WhatsApp sem exposição pública.
+
+## Nota (2026-12-05): o Kafka passa a ter lugar dentro da JVM do teste
+
+A revisão acima diz que teste de integração com Kafka e Apicurio continua sem lugar. Para o Kafka, isso muda. O consumer da Data Enrichment (DE-5, [issue #31](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/31)) é testado com o broker embutido do `spring-kafka-test`. Ele roda dentro da JVM do teste, sem Docker e sem a rede do cluster. Esta nota é o registro da decisão; ela vem da opção A da [issue #26](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/26), escolhida pelo CTO em 2026-12-05.
+
+O que continua sem lugar local:
+
+- **Apicurio:** nos testes, o registry é simulado.
+- **Conductor.**
+- **Os brokers reais do cluster.** A prova contra eles vem no ponta a ponta do DE-7 ([issue #34](https://github.com/george-bonespirito/uncle-bob-best-practices-with-ia/issues/34)), rodado no cluster.
