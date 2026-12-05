@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * A corrida é forçada, não sorteada: a barreira segura as duas requisições logo depois da
  * consulta por fingerprint, então as duas veem "arquivo novo" e as duas tentam o INSERT —
- * uma delas bate no `uq_import_batches_file_fingerprint` (V4).
+ * uma delas bate no `uq_import_batches_active_fingerprint` (V5).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(ConcurrentDuplicateUploadTest.BarreiraConfig::class)
@@ -133,8 +133,8 @@ class ConcurrentDuplicateUploadTest {
             barreira = null
         }
 
-        override fun findByUploadedFileFingerprint(fingerprint: String): ImportBatch? {
-            val encontrado = real.findByUploadedFileFingerprint(fingerprint)
+        override fun findByActiveFingerprint(fingerprint: String): ImportBatch? {
+            val encontrado = real.findByActiveFingerprint(fingerprint)
             val atual = barreira
             if (atual != null && chegadas.getAndDecrement() > 0) atual.await(5, TimeUnit.SECONDS)
             return encontrado

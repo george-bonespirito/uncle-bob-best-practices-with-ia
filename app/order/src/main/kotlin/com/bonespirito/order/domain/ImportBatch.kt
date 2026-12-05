@@ -43,6 +43,11 @@ class ImportBatch(
     val createdAt: Instant = Instant.now(),
     var completedAt: Instant? = null,
 ) {
+    // active_fingerprint guarda o Import Fingerprint enquanto o lote bloqueia reenvio
+    // (status diferente de FAILED). Fica NULL em FAILED, liberando o arquivo (ADR order/0004, V5).
+    @Column(name = "active_fingerprint")
+    var activeFingerprint: String? = null
+
     fun start() {
         status = ImportBatchStatus.PROCESSING
     }
@@ -55,5 +60,6 @@ class ImportBatch(
     fun fail() {
         status = ImportBatchStatus.FAILED
         completedAt = Instant.now()
+        activeFingerprint = null
     }
 }

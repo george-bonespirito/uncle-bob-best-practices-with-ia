@@ -8,6 +8,8 @@ apply(plugin = "com.google.cloud.tools.jib")
 
 dependencies {
     "implementation"("org.springframework.boot:spring-boot-starter-data-jpa")
+    // Actuator expõe /actuator/health (fatia 1: health check do ms-order).
+    "implementation"("org.springframework.boot:spring-boot-starter-actuator")
     "implementation"(libs.flyway.core)
 
     "runtimeOnly"(libs.postgresql)

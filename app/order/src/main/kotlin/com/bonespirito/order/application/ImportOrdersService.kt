@@ -50,12 +50,12 @@ class ImportOrdersService(
     private fun acceptNewBatch(fileName: String, fingerprint: String, bytes: ByteArray): ImportUploadResult {
         val rowCount = (bytes.inputStream().bufferedReader().readLines().size - 1).coerceAtLeast(0)
         val batch = try {
-            importBatches.save(
-                ImportBatch(
-                    uploadedFile = UploadedFile(fileName, fingerprint),
-                    progress = ImportProgress(totalRows = rowCount),
-                ),
+            val novo = ImportBatch(
+                uploadedFile = UploadedFile(fileName, fingerprint),
+                progress = ImportProgress(totalRows = rowCount),
             )
+            novo.activeFingerprint = fingerprint
+            importBatches.save(novo)
         } catch (e: DataIntegrityViolationException) {
             return findDuplicateFile(fingerprint) ?: throw e
         }
@@ -66,7 +66,7 @@ class ImportOrdersService(
     }
 
     private fun findDuplicateFile(fingerprint: String): ImportUploadResult.DuplicateFile? =
-        importBatches.findByUploadedFileFingerprint(fingerprint)?.let {
+        importBatches.findByActiveFingerprint(fingerprint)?.let {
             ImportUploadResult.DuplicateFile(it.id, it.status)
         }
 

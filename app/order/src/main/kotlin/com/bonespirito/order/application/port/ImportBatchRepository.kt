@@ -9,5 +9,6 @@ interface ImportBatchRepository {
 
     fun findById(id: UUID): ImportBatch?
 
-    fun findByUploadedFileFingerprint(fingerprint: String): ImportBatch?
+    /** Lote que bloqueia o reenvio deste fingerprint (status diferente de FAILED). */
+    fun findByActiveFingerprint(fingerprint: String): ImportBatch?
 }
