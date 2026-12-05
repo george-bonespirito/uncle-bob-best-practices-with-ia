@@ -45,13 +45,19 @@ Feature: Atendimento parcial quando o produto está inativo
     And a fatura emitida não muda
     And o product_snapshot do item 1 preserva o Name e a Category do momento do enriquecimento
 
+  # O resultado com falha não traz payload (envelope da spec de integração), então
+  # o INACTIVE do item 2 só chega no SUCCESS da reexecução. Ver ADR order/0021.
   Scenario: Produto inexistente e produto inativo têm desfechos opostos
     Given um Order "#123" em "PROCESSING" com 2 itens
     And o produto do item 1 não existe no MS Products
     And o produto do item 2 está "INACTIVE" no MS Products
-    When a task "Product Enrichment" reporta o resultado
+    When a task "Product Enrichment" reporta "PRODUCT_NOT_FOUND"
     Then o Order muda para "AWAITING_MASTER_DATA" por causa do item 1
+    And nenhum item tem fulfillment_status ainda
+    When o produto do item 1 é cadastrado e a task "Product Enrichment" é reexecutada
+    Then o item 1 fica com fulfillment_status "FULFILLED"
     And o item 2 fica com fulfillment_status "NOT_FULFILLED"
+    And o Order volta para "PROCESSING"
     And o Order não é cancelado
 
   Scenario: Estoque do item que cai no faturamento é liberado, não vaza
