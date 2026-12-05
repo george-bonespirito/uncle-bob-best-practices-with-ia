@@ -29,12 +29,12 @@ Cada um dos 7 MS de dado, ao concluir sua task no workflow do Orkes (via worker-
 | Campo | Tipo | Descrição |
 |---|---|---|
 | `orderId` | string (UUID) | correlação com o Order |
-| `resultId` | string (UUID) | identificador único da mensagem — chave de idempotência na aplicação ao Order |
+| `resultId` | string (UUID) | identificador do resultado, **determinístico**: derivado do `workflowTaskId` e do `attempt`, para que a mesma tentativa publicada duas vezes tenha o mesmo `resultId` — chave de idempotência na aplicação ao Order ([ADR order/0021](../../order/docs/adr/0021-applying-data-enrichment-results.md)) |
 | `workflowTaskId` | string | ID da task instance no Conductor — rastreabilidade |
 | `attempt` | int | número da tentativa (1-based) que produziu este resultado |
 | `outcome` | enum: `SUCCESS`, `FAILURE` | |
 | `occurredAt` | long (epoch millis) | quando o MS terminou de processar |
-| `failureReason` | string, nullable | populado só se `outcome=FAILURE` |
+| `failureReason` | string, nullable | populado só se `outcome=FAILURE`. Cadastro ausente na Data Enrichment usa código fixo: `CUSTOMER_NOT_FOUND`, `PRODUCT_NOT_FOUND` ou `PRICE_NOT_FOUND` ([ADR order/0021](../../order/docs/adr/0021-applying-data-enrichment-results.md)) |
 | `payload` | record | específico por tópico, null se `outcome=FAILURE` |
 
 ## Sequence diagram
@@ -52,4 +52,4 @@ Ver diagrama de sequência do fluxo compensatório em `app/docs/specs/order-proc
 ## Testing
 
 - **Contract test:** schema Avro de cada tópico versionado no Apicurio Registry. Mecanismo de validação em CI desenhado só pro lado que MS Order publica (os 7 tópicos `.dlt`, via envelope genérico único — ver [ADR order/0020](../../order/docs/adr/0020-dlt-envelope-schema-and-apicurio-ci-check.md)); os 7 tópicos de resultado listados acima são consumidos via `GenericRecord` resolvido em runtime contra o Apicurio, sem `.avsc` local nem CI aplicável do lado de MS Order — a validação de schema deles é responsabilidade de CI das 7 MS de dado (fora deste repo, gray area).
-- **Integration test:** fora de escopo desta rodada — como testar a Saga ponta a ponta continua em aberto (gray area #9 do mapa de partes cinzentas).
+- **Integration test:** o lado do MS Order da Data Enrichment é testado sem cluster, em PostgreSQL 18.7 e Kafka embutidos; o ponta a ponta depende do Conductor no cluster (item 10 das partes cinzentas do PRD, [ADR order/0021](../../order/docs/adr/0021-applying-data-enrichment-results.md)).
