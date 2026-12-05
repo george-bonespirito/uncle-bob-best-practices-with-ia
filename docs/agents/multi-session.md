@@ -132,7 +132,11 @@ Preserva o filtro por tipo que já existe e mostra o dono em `git branch -r`, an
 
 **PR nasce `WIP:`** no título. O Forgejo recusa merge de PR marcado assim — é bloqueio, não sinalização. A sessão tira o prefixo quando termina.
 
-**Só George mergeia.** Uma sessão nunca mergeia, nem o próprio PR nem o de outra. Um PR já foi mergeado com um commit enquanto a sessão dona ainda empurrava outros seis, que ficaram órfãos numa branch com PR fechado.
+**Merge: George, e o `cto` dentro da delegação.** A fonte é o [`squad/roles/README.md` do `agent-bus`](https://github.com/george-bonespirito/agent-bus/blob/main/squad/roles/README.md#o-que-continua-só-do-george), seção "O que continua só do George". Este parágrafo só resume; se divergir, vale a fonte.
+
+- O `cto` mergeia PR deste repo que já tem revisão do `architect`, veredito do `qa` aprovando o SHA do head e CI verde. Ele avisa o George depois, com o link (`autorizado_por: george`, 2026-12-04).
+- Continua só do George o merge de mudança de contrato: PR que altera ADR já aceita (inclusive por revisão anexada), papel em `squad/roles/` ou `bus/roles/`, ou o protocolo do barramento.
+- Nenhuma sessão mergeia o próprio PR, e fora do `cto` nenhuma mergeia o de outra. Um PR já foi mergeado com um commit enquanto a sessão dona ainda empurrava outros seis, que ficaram órfãos numa branch com PR fechado.
 
 **Corpo do PR identifica a sessão.** Todas usam a mesma conta do GitHub, então todo PR, commit e merge sai como `george-bonespirito` — sem isso não há como saber quem abriu o quê.
 
@@ -145,7 +149,7 @@ Decisão do George em 2026-12-03 ([ADR `docs/adr/0006`](../adr/0006-dev-e-qa-rod
 | Estado | Quando entra | Quem move |
 |---|---|---|
 | **liberada para merge** | CI do PR verde, com `RESULTADO: OK` na última linha dos steps `check` e `integration-test`, e QA APROVADO citando esse log | Architect, que libera e pede o merge com o link do PR |
-| **mergeada** | PR mergeado na main | George |
+| **mergeada** | PR mergeado na main | George, ou o `cto` dentro da delegação ("Merge", em "Trabalho paralelo") |
 | **publicada** | Pipeline da main verde e imagem no GHCR com o SHA do merge | Developer confere |
 | **implantada e verificada** (= concluída) | O step `verify-deploy` do pipeline da main termina em `RESULTADO: OK` com ao menos 1 réplica pronta: o digest do merge no Deployment, o ArgoCD em `Synced`/`Healthy` e a porta 8080 respondendo. "Aplicado, sem réplica" não conta | QA confere no log e fecha a issue; Developer acompanha |
 
@@ -204,7 +208,8 @@ O que **continua valendo**, porque nunca dependeu do transporte:
 - ~~A divisão segue a máquina: `ARCHITECT` no `llm-server`, que não compila;
   `DEVELOPER` no MacBook, o único que pode afirmar que algo passa.~~ Superado em
   2026-12-02: o MacBook saiu. Ver a nota em "A divisão segue a máquina".
-- Branch, `WIP:` no título, e só George mergeia.
+- Branch e `WIP:` no título. ~~E só George mergeia.~~ Atualizado em 2026-12-05:
+  o merge segue o parágrafo "Merge", em "Trabalho paralelo", com a delegação ao `cto`.
 
 **O que se perde com o descarte, e precisa estar escrito em vez de descoberto
 depois:** a exclusividade de role era **checada no servidor** — ele recusava o

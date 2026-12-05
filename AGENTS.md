@@ -4,7 +4,7 @@ Repositório do domínio Order Processing (supply chain reference) + pipeline de
 
 ## Estado
 
-Domínio em `app/`: design completo, implementação iniciada (vertical slice Bulk Import em `:order`). O que existe: Gradle multi-projeto (Kotlin DSL), Spring Boot 3.3, Flyway, 11 `.feature` Gherkin (10 `@pending`), imagens `dev`/`qa` em `images/` (ADR `docs/adr/0006`), task `:order:integrationTest` em PostgreSQL 18.7 embutido. O que **não** existe: cliente Kafka, Actuator, worker-polling/Conductor, porta configurada (default 8080), testes de integração Saga. Rastreador vivo: [`app/docs/specs/order-processing-prd.md` seção 7](app/docs/specs/order-processing-prd.md) ("Partes cinzentas").
+Domínio em `app/`: design completo, implementação iniciada (vertical slice Bulk Import em `:order`). O que existe: Gradle multi-projeto (Kotlin DSL), Spring Boot 3.3, Flyway, 11 `.feature` Gherkin (10 `@pending`), imagens `dev`/`qa` em `images/` (ADR `docs/adr/0006`), task `:order:integrationTest` em PostgreSQL 18.7 embutido. O que **não** existe: cliente Kafka, worker-polling/Conductor, porta configurada (default 8080), testes de integração Saga. Rastreador vivo: [`app/docs/specs/order-processing-prd.md` seção 7](app/docs/specs/order-processing-prd.md) ("Partes cinzentas").
 
 Transcrição em `doc/transcripts/`: `build.mjs` limpa `transcript-1.txt` → `uncle-bob-software-fundamentals-ai.md`. Idempotente, sem dependências.
 
@@ -16,7 +16,7 @@ Dois sem relação: `app/` (domínio) e `doc/transcripts/` (pipeline ASR). Skill
 
 9 bounded contexts em `app/`: **Order**, **Customers**, **Products**, **Pricing**, **Stock**, **Contabil**, **Invoice**, **Route**, **Notifications**. Entrada: [`app/CONTEXT-MAP.md`](app/CONTEXT-MAP.md) (relações) → cada contexto tem `CONTEXT.md` (linguagem ubíqua) + `docs/adr/` (decisões locais) + `src/test/resources/features/` (Gherkin). ADRs de sistema em [`app/docs/adr/`](app/docs/adr/). Diagramas C4 editáveis em [`app/docs/diagrams/`](app/docs/diagrams/).
 
-Implementado hoje: `:order` (Bulk Import: `ImportOrdersController`, parser CSV, policies, Flyway V1–V4) e `:notifications` (main só tem `NotificationsApplication.kt`). 10 de 11 `.feature` em `@pending` — só `bulk_import` está fora.
+Implementado hoje: `:order` (Bulk Import: `ImportOrdersController`, parser CSV, policies, Flyway V1–V5, Actuator só com `/actuator/health`) e `:notifications` (main só tem `NotificationsApplication.kt`). 10 de 11 `.feature` em `@pending` — só `bulk_import` está fora.
 
 ## Comandos
 
@@ -52,7 +52,7 @@ Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. 
 
 - Esta sessão (`dev.uncle-bob`, `DEVELOPER` Manager, no llm-server) implementa, compila, testa, abre PR no domínio.
 - Não escreve no repo de infra (`bonespirito-cluster-k3s-infra`) — `devops.infra` decide o como.
-- Não mergeia PR (só George mergeia). PR nasce `WIP:`.
+- Não mergeia PR. Quem mergeia está em [`docs/agents/multi-session.md`](docs/agents/multi-session.md), "Trabalho paralelo". PR nasce `WIP:`.
 - Branch: `<tipo>/<role>/<slug>` (ex.: `feature/developer/bulk-import`).
 - Commit: Conventional Commits + emoji.
 

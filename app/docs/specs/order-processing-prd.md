@@ -208,7 +208,8 @@ Order é aggregate root; `order_items` é tabela filha (N produtos por pedido �
 | Coluna | Descrição |
 |---|---|
 | `id` | PK, é o `importBatchId` do contrato REST |
-| `file_fingerprint` | hash do conteúdo do arquivo, `UNIQUE` — reenvio do mesmo arquivo é recusado no upload (`409`), sem criar batch |
+| `file_fingerprint` | hash do conteúdo do arquivo, `NOT NULL` e imutável, em todo lote, inclusive nos `FAILED`; sem `UNIQUE` desde a V5 |
+| `active_fingerprint` | o mesmo hash enquanto o lote bloqueia o reenvio, `NULL` quando o lote vai a `FAILED`; `UNIQUE`. Com lote em `PENDING`, `PROCESSING`, `COMPLETED` ou `COMPLETED_WITH_ERRORS`, o reenvio do mesmo arquivo é recusado no upload (`409`), sem criar batch. Com lote `FAILED`, o reenvio cria lote novo (ADR order/0004, revisão 2026-10-04, migração V5) |
 | `status` | `PENDING` \| `PROCESSING` \| `COMPLETED` \| `COMPLETED_WITH_ERRORS` \| `FAILED` (falha inesperada no processamento — ADR order/0004, revisão 2026-10-03) |
 | `total_rows`, `processed_rows`, `orders_created` | contadores, atualizados durante o processamento |
 | `file_name` | rastreabilidade |
@@ -232,7 +233,7 @@ Planilha denormalizada: cabeçalho (`source_system_code`, `source_order_number`,
 ```json
 { "importBatchId": "uuid", "status": "PENDING" }
 ```
-→ `409 Conflict` — arquivo com o mesmo Import Fingerprint já foi importado; devolve o `importBatchId` do lote original e nenhum batch novo é criado. Vale também para dois uploads simultâneos do mesmo arquivo: um recebe `202`, o outro `409` com o lote do primeiro (ADR order/0004, revisão 2026-10-03).
+→ `409 Conflict` — arquivo com o mesmo Import Fingerprint tem um lote que bloqueia o reenvio (`PENDING`, `PROCESSING`, `COMPLETED` ou `COMPLETED_WITH_ERRORS`); devolve o `importBatchId` desse lote, nunca o de um `FAILED`, e nenhum batch novo é criado. Lote `FAILED` não bloqueia: o reenvio recebe `202` com `importBatchId` novo, e o lote `FAILED` fica como histórico, com `status` e `completed_at` intactos (ADR order/0004, revisão 2026-10-04). Vale também para dois uploads simultâneos do mesmo arquivo: um recebe `202`, o outro `409` com o lote do primeiro (ADR order/0004, revisão 2026-10-03).
 
 **`GET /imports/orders/{importBatchId}`**
 → `200 OK`
@@ -394,6 +395,7 @@ Cenários Gherkin já escritos como `.feature` executável (não só tabela ilus
 | TC-01b | Status reflete resultado | `importBatchId` já processado | `GET /imports/orders/{id}` | status `COMPLETED`, `ordersCreated=3`, workflow disparado por Order | FR-01 | `app/order/.../bulk_import.feature` |
 | TC-02 | Import com linha inválida | Planilha com 1 linha sem dado obrigatório | Upload + aguarda processar | status final `COMPLETED_WITH_ERRORS`, `ordersCreated=2`, erro em `import_batch_row_errors` | FR-01 | `app/order/.../bulk_import.feature` |
 | TC-02c | Reenvio do mesmo arquivo | Planilha já importada com sucesso | Upload do mesmo arquivo | `409 Conflict` com o `importBatchId` original; nenhum Import Batch novo | FR-01 | `app/order/.../bulk_import.feature` |
+| TC-02e | Reenvio depois de lote `FAILED` | Lote do arquivo terminou `FAILED` | Upload do mesmo arquivo | `202 Accepted` com `importBatchId` novo; o lote `FAILED` mantém `status` e `completed_at` | FR-01 | `app/order/.../ReenvioAposFailedTest.kt` (JUnit, sem cenário Gherkin) |
 | TC-02d | Import não consulta outro MS | Planilha com `customer_id` inexistente | Upload + aguarda processar | `ordersCreated=3`; existência verificada depois, na Data Enrichment | FR-01 | `app/order/.../bulk_import.feature` |
 | TC-02b | Pedido duplicado | Order já importado com mesmo `source_system_code`+`source_order_number` | Nova planilha repete essa chave | Linha vira erro de duplicata; nenhum Order novo criado | FR-01 | `app/order/.../bulk_import.feature` |
 | TC-03 | Concorrência sem lost update | Order v1, 2 tasks de enriquecimento concorrentes | Customer Enrichment + Product Enrichment reportam ao mesmo tempo | Ambas as escritas preservadas, versão avança em 2 | FR-02 | `app/order/.../concurrent_processing_steps.feature` |
