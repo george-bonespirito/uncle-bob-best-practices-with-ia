@@ -45,8 +45,16 @@ class ImportBatch(
 ) {
     // active_fingerprint guarda o Import Fingerprint enquanto o lote bloqueia reenvio
     // (status diferente de FAILED). Fica NULL em FAILED, liberando o arquivo (ADR order/0004, V5).
+    // active_fingerprint guarda o Import Fingerprint enquanto o lote bloqueia reenvio
+    // (status diferente de FAILED). Nasce com o fingerprint do arquivo e só fail()
+    // o zera, liberando o reenvio (ADR order/0004, V5; regra no agregado, ADR order/0006).
     @Column(name = "active_fingerprint")
     var activeFingerprint: String? = null
+        private set
+
+    init {
+        activeFingerprint = uploadedFile.fingerprint
+    }
 
     fun start() {
         status = ImportBatchStatus.PROCESSING

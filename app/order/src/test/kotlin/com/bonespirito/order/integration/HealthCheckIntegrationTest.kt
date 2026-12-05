@@ -18,6 +18,7 @@ import java.util.Map
  */
 @Tag("integration")
 @SpringBootTest(webEnvironment = RANDOM_PORT)
+@Suppress("UNCHECKED_CAST")
 class HealthCheckIntegrationTest {
 
     @LocalServerPort
@@ -27,8 +28,9 @@ class HealthCheckIntegrationTest {
 
     @Test
     fun `o actuator health reporta UP com o Postgres embutido`() {
-        val response: ResponseEntity<Map<*, *>> =
+        val response: ResponseEntity<Map<String, Any>> =
             rest.getForEntity("http://localhost:$port/actuator/health", Map::class.java)
+                as ResponseEntity<Map<String, Any>>
 
         assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
         assertThat(response.body?.get("status")).isEqualTo("UP")
