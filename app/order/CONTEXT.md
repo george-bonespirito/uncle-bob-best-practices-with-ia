@@ -77,8 +77,12 @@ Linha da planilha recusada na validação do import, registrada no Import Batch 
 _Avoid_: linha inválida, erro de import, pedido rejeitado (ambíguo com falha de Processing Step), ImportBatchRowError como termo de negócio (é o nome da classe, não do conceito)
 
 **Dead Letter Topic (DLT)**:
-Tópico Kafka `.dlt` companheiro de cada um dos 7 tópicos de resultado (ex: `order.stock-validation.result.dlt`), destino de uma mensagem que MS Order falhou ao **consumir/processar** — schema inválido, `orderId` inexistente — depois de esgotado o retry curto de falha transitória. Distinto da falha de **task** do Conductor (essa aciona a Saga de compensação, ver Compensating Action); o DLT é sobre a mensagem nem conseguir ser processada. Resolução é manual, fora de escopo automatizar. Ver [[0005-dead-letter-topics-for-order-consumer-failures]] (ADR raiz), [[0007-dlt-exception-classifier]].
+Tópico Kafka `.dlt` companheiro de cada um dos 7 tópicos de resultado (ex: `order.stock-validation.result.dlt`), destino de uma mensagem que MS Order falhou ao **consumir/processar** antes de gravá-la na staging (`order_update_event`) — schema inválido, `orderId` inexistente — depois de esgotado o retry curto de falha transitória. Falha depois da staging não vem para cá: vira Failed Update Event. Distinto da falha de **task** do Conductor (essa aciona a Saga de compensação, ver Compensating Action); o DLT é sobre a mensagem nem conseguir ser processada. Resolução é manual, fora de escopo automatizar. Ver [[0005-dead-letter-topics-for-order-consumer-failures]] (ADR raiz), [[0007-dlt-exception-classifier]].
 _Avoid_: fila de erro (genérico), tópico de erro (não nomeia o mecanismo Kafka específico)
+
+**Failed Update Event**:
+Linha da `order_update_event` que o pool `SKIP LOCKED` não conseguiu aplicar ao Order: falha permanente, ou falha transitória que esgotou as tentativas. A linha fica na staging, marcada como falha e com o motivo, e não vai ao DLT. A mensagem original já foi consumida, e nada trava a partition. Resolução manual: corrigir a causa e devolver a linha à fila. Ver [[0021-applying-data-enrichment-results]], revisão de 2026-12-05.
+_Avoid_: DLT, dead letter (o DLT é só para o que falha antes da staging)
 
 **DLT Envelope**:
 Schema Avro único e genérico, compartilhado pelos 7 Dead Letter Topics — carrega a mensagem original (`payloadOriginal`, opaco) mais metadados de erro (`failureReason`, `failedAt`, `attempt`), nunca o shape tipado do payload de origem. Uma subject só no Apicurio (`RecordNameStrategy`), não uma por tópico. Ver [[0020-dlt-envelope-schema-and-apicurio-ci-check]].

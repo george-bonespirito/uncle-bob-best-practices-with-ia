@@ -189,3 +189,14 @@ Decisão do George no canal `lab.bonespirito.com`, em 2026-12-03: resolver sem d
 
 - **Esperar o `devops.infra` entregar a execução nas imagens:** não tinha prazo, e o George decidiu não depender dela.
 - **Manter a saída do pod mais o CI verde:** deixa a prova fora da toolchain versionada.
+
+---
+
+## Nota (2026-12-05): o Kafka embutido e a premissa do worker-polling
+
+"O que isso custa" diz que teste de integração com Kafka continua sem lugar e que já era bloqueado pelo worker-polling inexistente. As duas coisas mudaram:
+
+- **Kafka:** passa a rodar embutido na JVM do teste. Ver a nota de 2026-12-05 da [ADR de app 0006](../../app/docs/adr/0006-dev-loop-and-deployment-topology.md).
+- **Worker-polling:** a premissa estava errada. O worker-polling mora nos MS de dado, e o MS Order só consome os tópicos de resultado. O PRD, seção 7, item 10, foi corrigido junto com a [ADR order/0021](../../app/order/docs/adr/0021-applying-data-enrichment-results.md).
+
+O que esta ADR decide não muda.

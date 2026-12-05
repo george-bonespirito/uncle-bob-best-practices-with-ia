@@ -71,12 +71,13 @@ Log serve para operação e diagnóstico. Se a resposta a "onde isso fica regist
 
 | Métrica | O que denuncia | Ação |
 |---|---|---|
-| Profundidade da fila `order_update_event` | Consumo mais lento que a produção — resultados de Processing Step chegando mais rápido do que o MS Order aplica | Escalar instâncias do MS Order, ou investigar contenção no `SKIP LOCKED` |
+| Profundidade da fila `order_update_event` (só linhas pendentes) | Consumo mais lento que a produção — resultados de Processing Step chegando mais rápido do que o MS Order aplica | Escalar instâncias do MS Order, ou investigar contenção no `SKIP LOCKED` |
+| Linhas com falha na `order_update_event` (Failed Update Event) | Resultado que já passou pela staging e que o pool não conseguiu aplicar ao Order. Não vai ao DLT ([ADR order/0021](../../order/docs/adr/0021-applying-data-enrichment-results.md), revisão de 2026-12-05) | Resolução manual: corrigir a causa e devolver a linha à fila. Escalar instâncias não resolve |
 | Taxa de conflito de `version` | Concorrência do enriquecimento mal dimensionada — as 3 tasks da Data Enrichment brigando pelo mesmo agregado | Rever paralelismo do fork-join; conflito alto significa retrabalho, não erro |
 | Orders em `AWAITING_MASTER_DATA` | Fila de trabalho **manual** de ops que ninguém está atendendo | Cadastrar o dado faltante; crescimento sustentado significa que o import recebe planilha com cadastro inexistente |
 | Orders em `COMPENSATION_FAILED` | Fila manual de mesma natureza, e mais grave: crédito ou estoque presos sem dono | Intervenção manual; nenhum destes se resolve sozinho |
 | Orders em `INVOICE_FAILED` | Fila manual com **crédito e estoque presos** — o retry da nota esgotou e ninguém reprocessou nem cancelou | Reprocessar a Invoice ou cancelar o Order. É a fila mais cara das três: cada item nela segura recurso que outro pedido poderia usar |
-| Profundidade dos tópicos `.dlt` | Mensagem que nenhum retry salvou — resultado de Processing Step ou notificação perdidos | Resolução manual, e investigar a causa comum se concentrar num tópico |
+| Profundidade dos tópicos `.dlt` | Mensagem que nenhum retry salvou antes de chegar à staging — resultado de Processing Step ou notificação perdidos | Resolução manual, e investigar a causa comum se concentrar num tópico |
 | Taxa de item `NOT_FULFILLED` | **Catálogo sujo**, não problema de pedido: SKUs `INACTIVE` continuam chegando nas planilhas de import | Corrigir na origem, com quem emite a planilha |
 
 A última é a menos óbvia e a que mais economiza tempo: atendimento parcial é silencioso por desenho — o pedido segue, ninguém é avisado do detalhe, e sem esta métrica o problema aparece pelo cliente reclamando.

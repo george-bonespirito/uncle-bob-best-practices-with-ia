@@ -109,3 +109,51 @@ O DE-4 força o incremento (o como é do Developer) e prova com dois testes:
 - Decide-se no DE-7, antes de tirar o `@pending` dos cenários 1 e 3 do `partial_fulfillment.feature`.
 
 Status: accepted
+
+---
+
+## Revisão — 2026-12-05: três acertos de consistência
+
+Revisão de consistência depois do merge, contra as ADRs vizinhas. O corpo acima não é reescrito, mas duas frases dele ficam vencidas pela primeira parte desta revisão:
+
+- "**Nenhuma ADR aceita é revertida.**" Esta revisão reduz o escopo da ADR raiz 0005, com nota datada lá.
+- Seção 4: "não vai ao DLT, porque não é erro". Agora nenhuma falha do pool vai ao DLT, seja erro ou não.
+
+### Falha ao aplicar uma linha que já está na staging
+
+A seção 1 guarda na `order_update_event` só o JSON neutro. O DLT supõe a mensagem original: a [ADR raiz 0005](../../../docs/adr/0005-dead-letter-topics-for-order-consumer-failures.md) põe "exceção aplicando no Postgres" entre os casos de DLT, e o envelope da [ADR 0020](0020-dlt-envelope-schema-and-apicurio-ci-check.md) leva `payloadOriginal` em bytes. Uma falha no pool não teria o que mandar ao DLT.
+
+**Decisão: falha depois da staging não vai ao DLT. A linha fica na `order_update_event`, marcada como falha e com o motivo, e é lá que se resolve.**
+
+- **O DLT continua cobrindo o que falha antes da staging, no consumer:** deserialização, gravação da linha e `orderId` inexistente. Ali a mensagem original existe, e o envelope da 0020 não muda.
+- **O consumer confere se o `orderId` existe antes de gravar a linha**, para que `orderId` inexistente siga indo ao DLT, como manda a [ADR 0007](0007-dlt-exception-classifier.md). É uma consulta por chave, não regra de negócio, então a [ADR 0003](0003-kafka-staging-skip-locked-for-processing-results.md) ("sem lógica de negócio" no consumer) continua valendo.
+- **A dedupe por `resultId` acontece na gravação da linha.** Um `resultId` que já está na staging é descartado sem erro e sem DLT, como diz a spec de integração.
+- **No pool, o critério é análogo ao da 0007, não o mesmo.** O default é falha permanente:
+  - falha transitória volta a linha para a fila, para outra tentativa, até um limite. Conta como transitória a `TransientDataAccessException`, e também o teto de conflito de `version` do caso de uso (DE-3), que a 0007 deixa fora do classificador dela;
+  - qualquer outra falha, e a transitória que esgotou o limite, marca a linha como falha;
+  - o timeout do Apicurio e os números da 0007 (3 tentativas, 200 ms, 500 ms e 1 s) são do consumer. O limite e o intervalo do pool ficam com quem implementa o DE-4.
+- **Resolver é corrigir a causa e devolver a linha à fila.** A linha é a mesma, então a dedupe não atrapalha.
+
+**Por quê:**
+
+- O problema que a raiz 0005 resolve é a mensagem que trava a partition, porque o offset não é confirmado. Depois da staging, o offset já foi confirmado (ADR 0003). Uma linha marcada como falha não trava nada: o pool não a pega de novo.
+- A marcação de falha entra na mesma transação do Postgres. Publicar no DLT a partir do pool seria escrever em dois sistemas, e uma queda entre as duas escritas deixa a linha e o DLT em desacordo.
+- Reprocessar pelo DLT não funcionaria. A mensagem republicada traz o mesmo `resultId`, que já está na staging, e a gravação a descarta como repetida.
+
+**Alternativa rejeitada:** guardar também os bytes originais na staging, opacos, só para o DLT. Foi a recomendação inicial do Architect no canal. Ela deixa a raiz 0005 e a 0020 sem nota, mas fica com os dois problemas acima: escrita em dois sistemas e reprocessamento que a dedupe descarta.
+
+**O que custa:** a resolução manual passa a ter dois lugares, os tópicos `.dlt` e as linhas com falha da `order_update_event`. Por isso a [ADR raiz 0010](../../../docs/adr/0010-observability-standard.md) ganhou uma métrica para as linhas com falha, separada da profundidade da fila, e o glossário ganhou o termo **Failed Update Event**.
+
+### "Só esses três códigos" vale na Data Enrichment
+
+A seção 2 diz que só `CUSTOMER_NOT_FOUND`, `PRODUCT_NOT_FOUND` e `PRICE_NOT_FOUND` levam o Order a `AWAITING_MASTER_DATA`. A frase vale para os 3 tópicos da Data Enrichment, que é o escopo da seção.
+
+Ela não muda as outras etapas. A [ADR 0014](0014-out-of-stock-cancels-order.md) manda o SKU sem registro de estoque para o mesmo status, e a [ADR 0015](0015-credit-hold-lifecycle.md) manda `Credit Account Not Found` e dá o nome `Stock Record Not Found` ao primeiro caso. Os códigos dessas etapas são decididos com as fatias delas.
+
+As duas ADRs já contradiziam a ADR raiz 0008 e o `app/order/CONTEXT.md` (verbetes Data Enrichment e Order Status), que dizem que `AWAITING_MASTER_DATA` só acontece na Data Enrichment. Essa contradição é anterior a esta ADR e não é resolvida aqui.
+
+### O caminho até `CANCELLED` já está decidido
+
+"O que fica em aberto" pergunta quem decide "nenhum item atendido → `CANCELLED`". O caminho já está decidido na [ADR 0018](0018-order-shrinkage-at-invoice.md), seção "Pedido inteiro sem itens": quando todos os itens caem na Product Enrichment, o Order vai **direto** a `CANCELLED`, sem `COMPENSATING`, porque crédito e estoque ainda não existem.
+
+Em aberto fica só **onde a regra mora**: no MS Order ou na definição do workflow. O prazo continua o mesmo, antes do DE-7.
