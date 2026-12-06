@@ -1,9 +1,13 @@
 package com.bonespirito.order.acceptance
 
+import com.bonespirito.order.domain.ImportBatch
+import com.bonespirito.order.domain.ImportProgress
 import com.bonespirito.order.domain.SourceOrderReference
+import com.bonespirito.order.domain.UploadedFile
 import com.bonespirito.order.infra.persistence.SpringDataImportBatchRepository
 import com.bonespirito.order.infra.persistence.SpringDataImportBatchRowErrorRepository
 import com.bonespirito.order.infra.persistence.SpringDataOrderRepository
+import com.bonespirito.order.support.ProcessamentoEmBackground
 import io.cucumber.java.en.Given
 import io.cucumber.java.en.Then
 import io.cucumber.java.en.When
@@ -17,6 +21,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.util.LinkedMultiValueMap
+import java.security.MessageDigest
 import java.util.UUID
 
 /**
@@ -28,6 +33,7 @@ class BulkImportSteps internal constructor(
     private val importBatches: SpringDataImportBatchRepository,
     private val rowErrors: SpringDataImportBatchRowErrorRepository,
     private val orders: SpringDataOrderRepository,
+    private val processamento: ProcessamentoEmBackground,
     @LocalServerPort private val port: Int,
 ) {
     private lateinit var response: ResponseEntity<Map<*, *>>
@@ -67,9 +73,17 @@ class BulkImportSteps internal constructor(
 
     @Given("uma planilha .csv já importada com sucesso")
     fun planilhaJaImportadaComSucesso() {
-        val uploadResponse = upload()
-        importBatchId = UUID.fromString(uploadResponse.body?.get("importBatchId") as String)
-        awaitProcessamentoConcluido()
+        // O reenvio olha o fingerprint ativo, não o processamento. Gravar o lote já
+        // COMPLETED evita a corrida do executor (issue #38: o prazo de 5s estourava).
+        val bytes = ClassPathResource(fixture).inputStream.use { it.readBytes() }
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val lote = ImportBatch(
+            uploadedFile = UploadedFile(ClassPathResource(fixture).filename ?: "orders.csv", fingerprint),
+            progress = ImportProgress(totalRows = 3, processedRows = 3, ordersCreated = 3),
+        )
+        lote.finish(hasErrors = false)
+        importBatches.saveAndFlush(lote)
+        importBatchId = lote.id
     }
 
     @Given("um importBatchId de uma planilha com {int} pedidos válidos, já processada")
@@ -233,16 +247,15 @@ class BulkImportSteps internal constructor(
     }
 
     private fun awaitProcessamentoConcluido(): ResponseEntity<Map<*, *>> {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val statusResponse = restTemplate.getForEntity(
-                "http://localhost:$port/imports/orders/$importBatchId",
-                Map::class.java,
-            )
-            if (statusResponse.body?.get("status") !in STATUS_EM_ANDAMENTO) return statusResponse
-            Thread.sleep(50)
+        processamento.aguardaTerminar()
+        val statusResponse = restTemplate.getForEntity(
+            "http://localhost:$port/imports/orders/$importBatchId",
+            Map::class.java,
+        )
+        check(statusResponse.body?.get("status") !in STATUS_EM_ANDAMENTO) {
+            "import batch $importBatchId seguiu em andamento com o executor ocioso"
         }
-        error("import batch $importBatchId não concluiu o processamento a tempo")
+        return statusResponse
     }
 
     private fun parseMetodoEEndpoint(texto: String): Pair<String, String> {

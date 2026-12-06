@@ -2,13 +2,18 @@ package com.bonespirito.order.integration
 
 import com.bonespirito.order.domain.ImportBatchStatus
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.client.TestRestTemplate
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
 import org.springframework.core.io.ClassPathResource
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
@@ -20,6 +25,9 @@ import org.springframework.util.LinkedMultiValueMap
 import java.security.MessageDigest
 import java.util.Map
 import java.util.UUID
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
 
 /**
  * Prova a V5 real (H2 com Flyway, task `test`, dentro do `check`):
@@ -29,14 +37,17 @@ import java.util.UUID
  *   e devolve o id daquele lote, nunca o de um FAILED.
  *
  * Insere os lotes diretamente via JdbcTemplate (calculando o fingerprint do arquivo com
- * o mesmo SHA-256 do serviço), assim o teste é determinístico e não depende do
- * processamento em background.
+ * o mesmo SHA-256 do serviço). O upload que cria lote novo enfileira o processamento
+ * e o teste só o roda — e só então apaga o lote. Sem isso, o DELETE disputa com a
+ * thread de fundo (mesma corrida da issue #38).
  */
 @SpringBootTest(webEnvironment = RANDOM_PORT)
+@Import(ReenvioAposFailedTest.ExecutorManualConfig::class)
 class ReenvioAposFailedTest {
 
     @Autowired private lateinit var rest: TestRestTemplate
     @Autowired private lateinit var jdbc: JdbcTemplate
+    @Autowired private lateinit var executor: ExecutorManual
     @LocalServerPort private var port = 0
 
     private val arquivo = "fixtures/three_valid_orders.csv"
@@ -46,7 +57,16 @@ class ReenvioAposFailedTest {
     }
 
     @BeforeEach
-    fun limpaLotes() {
+    fun limpaLotes() = apagaOQueOProcessamentoGravou()
+
+    @AfterEach
+    fun limpaDepois() = apagaOQueOProcessamentoGravou()
+
+    private fun apagaOQueOProcessamentoGravou() {
+        executor.executaPendentes()
+        jdbc.update("DELETE FROM order_items")
+        jdbc.update("DELETE FROM orders")
+        jdbc.update("DELETE FROM import_batch_row_errors")
         jdbc.update("DELETE FROM import_batches")
     }
 
@@ -82,15 +102,11 @@ class ReenvioAposFailedTest {
         assertThat(statusAntigo).isEqualTo(ImportBatchStatus.FAILED.name)
         assertThat(completedAntigo).isNotNull
 
-        // O novo lote não é FAILED.
-        val statusNovo = jdbc.queryForObject(
-            "SELECT status FROM import_batches WHERE id = ?",
-            String::class.java,
-            loteNovo,
-        )
-        assertThat(statusNovo).isNotEqualTo(ImportBatchStatus.FAILED.name)
+        // A tarefa ainda não rodou: o lote novo segue PENDING. Apagar aqui perderia a corrida.
+        assertThat(statusDo(loteNovo)).isEqualTo(ImportBatchStatus.PENDING.name)
 
-        jdbc.update("DELETE FROM import_batches WHERE id = ?", loteNovo)
+        executor.executaPendentes()
+        assertThat(statusDo(loteNovo)).isEqualTo(ImportBatchStatus.COMPLETED.name)
     }
 
     @Test
@@ -125,6 +141,12 @@ class ReenvioAposFailedTest {
         }
     }
 
+    private fun statusDo(lote: UUID): String? = jdbc.queryForObject(
+        "SELECT status FROM import_batches WHERE id = ?",
+        String::class.java,
+        lote,
+    )
+
     @Suppress("UNCHECKED_CAST")
     private fun upload(arquivo: String): ResponseEntity<Map<String, Any>> {
         val body = LinkedMultiValueMap<String, Any>()
@@ -135,5 +157,38 @@ class ReenvioAposFailedTest {
             HttpEntity(body, headers),
             Map::class.java,
         ) as ResponseEntity<Map<String, Any>>
+    }
+
+    /** Não roda a tarefa no `submit`. O teste chama [executaPendentes] quando o lote já pode ser lido. */
+    class ExecutorManual : AbstractExecutorService() {
+        private val fila = ConcurrentLinkedQueue<Runnable>()
+
+        fun executaPendentes() {
+            while (true) {
+                val tarefa = fila.poll() ?: return
+                tarefa.run()
+            }
+        }
+
+        override fun execute(command: Runnable) {
+            fila.add(command)
+        }
+
+        override fun shutdown() = Unit
+
+        override fun shutdownNow(): MutableList<Runnable> = mutableListOf()
+
+        override fun isShutdown(): Boolean = false
+
+        override fun isTerminated(): Boolean = false
+
+        override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean = true
+    }
+
+    @TestConfiguration
+    class ExecutorManualConfig {
+        @Bean
+        @Primary
+        fun executorManual(): ExecutorManual = ExecutorManual()
     }
 }
