@@ -69,7 +69,7 @@ Um upload de planilha de import em massa — existe como entidade própria (`PEN
 _Avoid_: import job (genérico, "batch" já é o termo canônico aqui), upload (é só o gatilho, não a entidade)
 
 **Import Fingerprint**:
-Hash do conteúdo do arquivo de import, calculado no upload. Arquivo já importado é recusado na hora, sem criar Import Batch. Camada distinta do SourceOrderReference: o fingerprint pega o reenvio do mesmo arquivo, o SourceOrderReference pega o pedido repetido entre arquivos diferentes.
+Hash do conteúdo do arquivo de import, calculado no upload. Arquivo já importado é recusado na hora, sem criar Import Batch, salvo quando o lote dele terminou `FAILED`: lote `FAILED` não bloqueia, e o reenvio cria um Import Batch novo ([[0004-async-bulk-import-with-batch-status]], revisão 2026-10-04). Camada distinta do SourceOrderReference: o fingerprint pega o reenvio do mesmo arquivo, o SourceOrderReference pega o pedido repetido entre arquivos diferentes.
 _Avoid_: checksum, hash do arquivo (sem qualificar o papel), deduplicação de upload
 
 **Rejected Order Row**:
