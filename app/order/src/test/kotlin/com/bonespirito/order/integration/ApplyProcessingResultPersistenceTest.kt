@@ -1,10 +1,12 @@
 package com.bonespirito.order.integration
 
 import com.bonespirito.order.application.ApplyProcessingResult
+import com.bonespirito.order.application.ApplyProcessingResultService
 import com.bonespirito.order.application.InvalidProcessingResult
 import com.bonespirito.order.application.OrderVersionConflict
 import com.bonespirito.order.application.ProcessingResultCommand
 import com.bonespirito.order.application.port.EnrichmentUnitOfWork
+import com.bonespirito.order.application.port.LoadedEnrichment
 import com.bonespirito.order.application.port.OrderRepository
 import com.bonespirito.order.domain.Order
 import com.bonespirito.order.domain.OrderItem
@@ -27,8 +29,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.transaction.support.TransactionOperations
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * O caso de uso contra o banco de verdade. Roda no `check` (H2) e de novo
@@ -127,6 +134,41 @@ class ApplyProcessingResultPersistenceTest {
         assertThat(atual.status).isNotEqualTo(AWAITING_MASTER_DATA)
     }
 
+    @Test
+    fun `dois primeiros resultados do mesmo Order em paralelo ficam os dois`() {
+        val order = orders.save(novoPedido())
+        val corrida = ApplyProcessingResultService(BarreiraNaLeitura(work), transactions)
+        val erros = ConcurrentLinkedQueue<Throwable>()
+        val cliente = Thread {
+            runCatching { corrida.apply(cliente(order.id, UUID.randomUUID())) }
+                .onFailure { erros.add(it) }
+        }
+        val produto = Thread {
+            runCatching {
+                corrida.apply(
+                    ProcessingResultCommand(
+                        UUID.randomUUID(),
+                        order.id,
+                        EnrichmentResult(PRODUCT, FAILURE, failureCode = PRODUCT_NOT_FOUND),
+                    ),
+                )
+            }.onFailure { erros.add(it) }
+        }
+
+        cliente.start()
+        produto.start()
+        assertThat(cliente.join(Duration.ofSeconds(10))).isTrue()
+        assertThat(produto.join(Duration.ofSeconds(10))).isTrue()
+
+        assertThat(erros).isEmpty()
+        val atual = work.load(order.id)!!
+        assertThat(atual.state.customerSnapshot?.legalName).isEqualTo("Ada")
+        assertThat(atual.state.tasks.getValue(CUSTOMER).successApplied).isTrue()
+        assertThat(atual.state.tasks.getValue(PRODUCT).missingMasterData).isTrue()
+        assertThat(atual.state.status).isEqualTo(AWAITING_MASTER_DATA)
+        assertThat(atual.version).isEqualTo(2)
+    }
+
     private fun cliente(orderId: UUID, resultId: UUID) = ProcessingResultCommand(
         resultId,
         orderId,
@@ -145,5 +187,27 @@ class ApplyProcessingResultPersistenceTest {
     ).also { order ->
         order.items.add(OrderItem(order = order, sku = "SKU-1", quantity = 1))
         order.items.add(OrderItem(order = order, sku = "SKU-2", quantity = 1))
+    }
+
+    /**
+     * As duas primeiras leituras esperam uma pela outra, para as duas
+     * transações partirem da mesma version. A gravação segue no adapter real.
+     */
+    private class BarreiraNaLeitura(
+        private val delegate: EnrichmentUnitOfWork,
+    ) : EnrichmentUnitOfWork by delegate {
+        private val leituras = AtomicInteger(0)
+        private val latch = CountDownLatch(2)
+
+        override fun load(orderId: UUID): LoadedEnrichment? {
+            val loaded = delegate.load(orderId)
+            if (leituras.getAndIncrement() < 2) {
+                latch.countDown()
+                check(latch.await(10, TimeUnit.SECONDS)) {
+                    "a outra escrita não chegou na leitura"
+                }
+            }
+            return loaded
+        }
     }
 }

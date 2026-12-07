@@ -69,6 +69,10 @@ class JpaEnrichmentUnitOfWork internal constructor(
             orders.saveAndFlush(order)
         } catch (conflict: OptimisticLockingFailureException) {
             throw OrderVersionConflict(order.id, conflict)
+        } catch (duplicate: DataIntegrityViolationException) {
+            // As 3 linhas da task nascem no primeiro resultado. Duas primeiras
+            // escritas em paralelo batem nessa chave antes do @Version.
+            throw OrderVersionConflict(order.id, duplicate)
         }
     }
 
