@@ -2,6 +2,7 @@ package com.bonespirito.order.domain
 
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Embeddable
+import jakarta.persistence.Embedded
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -47,4 +48,8 @@ class Order(
 ) {
     @Version
     var version: Long = 0
+
+    /** Nulo até o SUCCESS da Customer Enrichment (PRD). Quem aplica é o DE-3. */
+    @Embedded
+    var customerSnapshot: CustomerSnapshot? = null
 }
