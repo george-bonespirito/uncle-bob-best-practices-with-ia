@@ -1,12 +1,22 @@
 package com.bonespirito.order.domain
 
+import jakarta.persistence.Column
+import jakarta.persistence.Embedded
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import java.math.BigDecimal
 import java.util.UUID
 
+/**
+ * Item do Order. Os campos da Data Enrichment nascem nulos.
+ * Mudar o item não incrementa o version do agregado: o Hibernate não suja o
+ * Order, e forçar esse incremento é o DE-4 (ADR order/0021, seção 5).
+ */
 @Entity
 @Table(name = "order_items")
 class OrderItem(
@@ -19,4 +29,21 @@ class OrderItem(
 
     val sku: String,
     val quantity: Int,
-)
+) {
+    @Embedded
+    var productSnapshot: ProductSnapshot? = null
+
+    @Column(name = "unit_price", precision = 19, scale = 2)
+    var unitPrice: BigDecimal? = null
+
+    @Column(name = "currency", length = 16)
+    var currency: String? = null
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fulfillment_status", length = 20)
+    var fulfillmentStatus: FulfillmentStatus? = null
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "not_fulfilled_reason", length = 30)
+    var notFulfilledReason: NotFulfilledReason? = null
+}
