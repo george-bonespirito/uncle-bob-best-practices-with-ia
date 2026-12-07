@@ -27,8 +27,6 @@ Feature: Valor do Order — total derivado e preço congelado
     And a fatura usa 10,00
     And nenhuma consulta de preço é feita ao MS Pricing
 
-  # motivo: depende da task Pricing Enrichment e da transição de Order Status via Conductor, que não existem ainda.
-  @pending
   Scenario: SKU sem preço trava o Order, como cliente e produto inexistentes
     Given um Order "#123" em "PROCESSING" com um SKU sem preço cadastrado no MS Pricing
     When a task "Pricing Enrichment" reporta Price Not Found
@@ -36,8 +34,6 @@ Feature: Valor do Order — total derivado e preço congelado
     And o Order não é cancelado
     And nenhuma ação compensatória é disparada
 
-  # motivo: depende do resultado da task Pricing Enrichment (Conductor); a policy de total já trata unit_price 0,00 como preço (OrderTotalTest).
-  @pending
   Scenario: Preço zero é preço, não ausência de preço
     Given um Order "#123" com um SKU cujo Unit Price cadastrado é 0,00
     When a task "Pricing Enrichment" reporta o resultado

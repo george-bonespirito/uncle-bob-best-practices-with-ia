@@ -6,9 +6,8 @@ import org.junit.platform.suite.api.SelectClasspathResource
 import org.junit.platform.suite.api.Suite
 
 /**
- * Roda os .feature deste contexto. Todo cenário está marcado `@pending` e é
- * filtrado em junit-platform.properties: o backlog do domínio fica visível no
- * arquivo, e a tag sai de um cenário por vez, conforme ele passa a existir.
+ * Roda os .feature deste contexto. Cenário marcado `@pending` fica de fora,
+ * pelo filtro em junit-platform.properties. A tag sai de um cenário por vez.
  */
 @Suite
 @IncludeEngines("cucumber")
