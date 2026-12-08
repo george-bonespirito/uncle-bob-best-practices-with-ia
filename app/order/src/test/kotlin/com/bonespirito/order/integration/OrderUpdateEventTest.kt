@@ -32,13 +32,17 @@ import com.bonespirito.order.domain.policy.PriceLine
 import com.bonespirito.order.domain.policy.PriceSnapshot
 import com.bonespirito.order.domain.policy.ProductLine
 import com.bonespirito.order.domain.policy.ProductSnapshotData
+import com.bonespirito.order.infra.persistence.JpaOrderUpdateQueue
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.dao.TransientDataAccessResourceException
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
 import org.springframework.transaction.support.TransactionOperations
 import java.math.BigDecimal
 import java.sql.Timestamp
@@ -79,7 +83,12 @@ class OrderUpdateEventTest {
     @Autowired
     private lateinit var jdbc: JdbcTemplate
 
+    @Autowired
+    private lateinit var json: ObjectMapper
+
     private val endereco = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd")
+    private val documentoNoUuid = "987.654.321-00"
+    private val precoComCartao = "R$ 12,50 cartao 4111111111111111"
     private val quando = Instant.parse("2026-12-08T00:00:00Z")
 
     @Test
@@ -417,6 +426,126 @@ class OrderUpdateEventTest {
         assertThat(orders.findById(depois.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
     }
 
+    @Test
+    fun `payload json null na frente vira FAILED e a linha de tras e aplicada`() {
+        val ruim = orders.save(pedido(PROCESSING))
+        val boa = orders.save(pedido(PROCESSING))
+        val ruimId = UUID.randomUUID()
+        val boaId = UUID.randomUUID()
+        gravarLinha(ruim.id, ruimId, quando, "CUSTOMER", "null")
+        queue.enqueue(evento(boa.id, boaId, cliente(), quando.plusSeconds(1)))
+
+        pool.consumeUntilEmpty()
+
+        val linhaRuim = queue.find(ruimId)!!
+        val linhaBoa = queue.find(boaId)!!
+        assertThat(linhaRuim.status).isEqualTo(FAILED)
+        assertThat(linhaRuim.applyAttempts).isEqualTo(1)
+        assertThat(linhaRuim.failureDetail).contains("payload")
+        assertThat(linhaBoa.status).isEqualTo(DONE)
+        assertThat(orders.findById(boa.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+        assertThat(orders.findById(ruim.id)!!.customerSnapshot).isNull()
+
+        pool.consumeUntilEmpty()
+        val deNovo = queue.find(ruimId)!!
+        assertThat(deNovo.status).isEqualTo(FAILED)
+        assertThat(deNovo.applyAttempts).isEqualTo(1)
+    }
+
+    @Test
+    fun `payload json null no meio da fila nao segura as outras`() {
+        val antes = orders.save(pedido(PROCESSING))
+        val meio = orders.save(pedido(PROCESSING))
+        val depois = orders.save(pedido(PROCESSING))
+        val antesId = UUID.randomUUID()
+        val meioId = UUID.randomUUID()
+        val depoisId = UUID.randomUUID()
+        queue.enqueue(evento(antes.id, antesId, cliente(), quando))
+        gravarLinha(meio.id, meioId, quando.plusSeconds(1), "CUSTOMER", "null")
+        queue.enqueue(evento(depois.id, depoisId, cliente(), quando.plusSeconds(2)))
+
+        pool.consumeUntilEmpty()
+
+        assertThat(queue.find(antesId)!!.status).isEqualTo(DONE)
+        assertThat(orders.findById(antes.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+        val linhaMeio = queue.find(meioId)!!
+        assertThat(linhaMeio.status).isEqualTo(FAILED)
+        assertThat(linhaMeio.applyAttempts).isEqualTo(1)
+        assertThat(linhaMeio.failureDetail).contains("payload")
+        assertThat(queue.find(depoisId)!!.status).isEqualTo(DONE)
+        assertThat(orders.findById(depois.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+    }
+
+    @Test
+    fun `motivo da conversao nomeia o campo e nao repete o valor`() {
+        val documento = orders.save(pedido(PROCESSING))
+        val preco = orders.save(pedido(PROCESSING))
+        val boa = orders.save(pedido(PROCESSING))
+        val documentoId = UUID.randomUUID()
+        val precoId = UUID.randomUUID()
+        val boaId = UUID.randomUUID()
+        gravarLinha(
+            documento.id,
+            documentoId,
+            quando,
+            "CUSTOMER",
+            """
+            {"task":"CUSTOMER","outcome":"SUCCESS","customer":{"legalName":"Fulana Sigilosa","document":"123.456.789-09","defaultDeliveryAddressId":"$documentoNoUuid"}}
+            """.trimIndent(),
+        )
+        gravarLinha(
+            preco.id,
+            precoId,
+            quando.plusSeconds(1),
+            "PRICING",
+            """
+            {"task":"PRICING","outcome":"SUCCESS","prices":[{"sku":"SKU-1","price":{"unitPrice":"$precoComCartao","currency":"BRL"}}]}
+            """.trimIndent(),
+        )
+        queue.enqueue(evento(boa.id, boaId, cliente(), quando.plusSeconds(2)))
+
+        pool.consumeUntilEmpty()
+
+        val linhaDocumento = queue.find(documentoId)!!
+        val linhaPreco = queue.find(precoId)!!
+        assertThat(linhaDocumento.status).isEqualTo(FAILED)
+        assertThat(linhaDocumento.applyAttempts).isEqualTo(1)
+        assertThat(linhaDocumento.failureDetail).contains("defaultDeliveryAddressId")
+        assertThat(linhaDocumento.failureDetail).doesNotContain(documentoNoUuid)
+        assertThat(linhaDocumento.failureDetail).doesNotContain("123.456.789-09")
+        assertThat(linhaDocumento.failureDetail).doesNotContain("Fulana Sigilosa")
+        assertThat(linhaPreco.status).isEqualTo(FAILED)
+        assertThat(linhaPreco.applyAttempts).isEqualTo(1)
+        assertThat(linhaPreco.failureDetail).contains("unitPrice")
+        assertThat(linhaPreco.failureDetail).doesNotContain(precoComCartao)
+        assertThat(linhaPreco.failureDetail).doesNotContain("4111111111111111")
+        assertThat(queue.find(boaId)!!.status).isEqualTo(DONE)
+        assertThat(orders.findById(boa.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+    }
+
+    @Test
+    fun `erro de banco na leitura nao marca a linha como ilegivel`() {
+        val order = orders.save(pedido(PROCESSING))
+        val resultId = UUID.randomUUID()
+        queue.enqueue(evento(order.id, resultId, cliente()))
+        val fila = JpaOrderUpdateQueue(JdbcLeituraIndisponivel(jdbc.dataSource!!), json)
+
+        assertThatThrownBy {
+            transactions.executeWithoutResult { fila.claim() }
+        }.isInstanceOf(TransientDataAccessResourceException::class.java)
+
+        val linha = queue.find(resultId)!!
+        assertThat(linha.status).isEqualTo(com.bonespirito.order.application.port.UpdateLineStatus.PENDING)
+        assertThat(linha.applyAttempts).isEqualTo(0)
+        assertThat(linha.failureDetail).isNull()
+
+        pool.consumeUntilEmpty()
+        val aplicada = queue.find(resultId)!!
+        assertThat(aplicada.status).isEqualTo(DONE)
+        assertThat(aplicada.applyAttempts).isEqualTo(1)
+        assertThat(orders.findById(order.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+    }
+
     private fun gravarLinha(
         orderId: UUID,
         resultId: UUID,
@@ -477,6 +606,15 @@ class OrderUpdateEventTest {
     ).also { order ->
         order.items.add(OrderItem(order = order, sku = "SKU-1", quantity = 1))
         order.items.add(OrderItem(order = order, sku = "SKU-2", quantity = 1))
+    }
+
+    private class JdbcLeituraIndisponivel(dataSource: javax.sql.DataSource) : JdbcTemplate(dataSource) {
+        override fun <T> query(sql: String, rowMapper: RowMapper<T>, vararg args: Any?): List<T> {
+            if (sql.contains("payload")) {
+                throw TransientDataAccessResourceException("banco indisponível")
+            }
+            return super.query(sql, rowMapper, *args)
+        }
     }
 
     private class FalhaProgramada(

@@ -9,13 +9,13 @@ import com.bonespirito.order.application.port.UpdateLineStatus
 import com.bonespirito.order.domain.policy.EnrichmentOutcome
 import com.bonespirito.order.domain.policy.EnrichmentResult
 import com.bonespirito.order.domain.policy.EnrichmentTask
-import com.fasterxml.jackson.core.JacksonException
+import com.fasterxml.jackson.databind.JsonMappingException
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.springframework.dao.DataAccessException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.stereotype.Repository
-import java.sql.ResultSet
 import java.sql.SQLException
 import java.sql.Timestamp
 import java.util.UUID
@@ -53,33 +53,45 @@ class JpaOrderUpdateQueue(
     }
 
     /**
-     * A linha que não vira comando (JSON ou step ilegível) fica FAILED
-     * na mesma transação, com a reivindicação já contada, e a fila segue.
-     * Voltar atrás deixaria a linha PENDING e travaria as de trás.
+     * Qualquer falha ao converter o payload marca a linha FAILED na mesma
+     * transação, com a reivindicação já contada, e a fila segue.
+     * A leitura do banco fica fora dessa conversão: erro de SQL não vira
+     * linha ilegível, a transação volta atrás e a linha continua PENDING.
      */
     override fun claim(): ClaimedUpdate? {
-        fun motivo(error: Throwable): String {
+        fun persists(error: Throwable): Boolean {
             var current: Throwable? = error
-            var chosen = error.javaClass.simpleName
             while (current != null) {
-                val message = current.message
-                if (!message.isNullOrBlank()) {
-                    chosen = "${current.javaClass.simpleName}: $message"
-                }
+                if (current is DataAccessException || current is SQLException) return true
                 current = current.cause
             }
-            return chosen.take(DETAIL_LIMIT)
+            return false
         }
         while (true) {
             val id = lockPending() ?: return null
             jdbc.update(MARK_CLAIMED, id)
-            try {
-                return jdbc.query(SELECT_ONE, claimedMapper(), id).first()
-            } catch (error: IllegalArgumentException) {
-                jdbc.update(FAIL, motivo(error), id)
-            } catch (error: JacksonException) {
-                jdbc.update(FAIL, motivo(error), id)
+            val row = jdbc.query(
+                SELECT_ONE,
+                { rs, _ ->
+                    arrayOf(
+                        rs.getString("result_id"),
+                        rs.getString("order_id"),
+                        rs.getString("step_type"),
+                        rs.getString("outcome"),
+                        rs.getString("failure_reason"),
+                        rs.getString("payload"),
+                        rs.getInt("apply_attempts").toString(),
+                    )
+                },
+                id,
+            ).first()
+            val converted = runCatching { toCommand(row) }
+            converted.getOrNull()?.let { command ->
+                return ClaimedUpdate(command, row[ATTEMPTS]!!.toInt())
             }
+            val error = converted.exceptionOrNull()!!
+            if (persists(error)) throw error
+            jdbc.update(FAIL, motivo(error), id)
         }
     }
 
@@ -107,10 +119,6 @@ class JpaOrderUpdateQueue(
     private fun readLine(id: UUID): UpdateLine? =
         jdbc.query(SELECT_LINE, lineMapper(), id).firstOrNull()
 
-    private fun claimedMapper(): RowMapper<ClaimedUpdate> = RowMapper { rs, _ ->
-        ClaimedUpdate(command = toCommand(rs), applyAttempts = rs.getInt("apply_attempts"))
-    }
-
     private fun lineMapper(): RowMapper<UpdateLine> = RowMapper { rs, _ ->
         UpdateLine(
             resultId = asUuid(rs.getObject("result_id")),
@@ -120,20 +128,49 @@ class JpaOrderUpdateQueue(
         )
     }
 
-    private fun toCommand(rs: ResultSet): ProcessingResultCommand {
-        val resultId = asUuid(rs.getObject("result_id"))
-        val orderId = asUuid(rs.getObject("order_id"))
-        val payload = rs.getString("payload")
+    private fun toCommand(row: Array<String?>): ProcessingResultCommand {
+        val payload = row[PAYLOAD]
         val result = if (payload == null) {
             EnrichmentResult(
-                task = EnrichmentTask.valueOf(rs.getString("step_type")),
-                outcome = EnrichmentOutcome.valueOf(rs.getString("outcome")),
-                failureCode = rs.getString("failure_reason"),
+                task = EnrichmentTask.valueOf(requireNotNull(row[STEP]) { "step_type" }),
+                outcome = EnrichmentOutcome.valueOf(requireNotNull(row[OUTCOME]) { "outcome" }),
+                failureCode = row[FAILURE],
             )
         } else {
             json.readValue(payload, EnrichmentResult::class.java)
+                ?: throw IllegalArgumentException("payload")
         }
-        return ProcessingResultCommand(resultId, orderId, result)
+        return ProcessingResultCommand(
+            UUID.fromString(requireNotNull(row[RESULT_ID]) { "result_id" }),
+            UUID.fromString(requireNotNull(row[ORDER_ID]) { "order_id" }),
+            result,
+        )
+    }
+
+    /**
+     * Classe e caminho do campo. O valor que veio no payload não entra:
+     * ele já está na própria linha e não pode ir para log nem alerta.
+     */
+    private fun motivo(error: Throwable): String {
+        var current: Throwable? = error
+        var field: String? = null
+        while (current != null) {
+            val mapped = (current as? JsonMappingException)?.path.orEmpty()
+            if (mapped.isNotEmpty()) {
+                field = mapped.joinToString(".") { it.fieldName ?: it.index.toString() }
+            } else if (field == null) {
+                val text = current.message.orEmpty().replace(QUOTED, "")
+                val chain = CHAIN.findAll(current.message.orEmpty()).map { it.groupValues[1] }.toList()
+                field = if (chain.isNotEmpty()) {
+                    chain.joinToString(".")
+                } else {
+                    PARAMETER.findAll(text).lastOrNull()?.groupValues?.get(1)
+                        ?: ENUM_CONSTANT.find(text)?.groupValues?.get(1)
+                }
+            }
+            current = current.cause
+        }
+        return "${error.javaClass.simpleName}: ${field ?: "payload"}".take(DETAIL_LIMIT)
     }
 
     private fun asUuid(value: Any): UUID = value as? UUID ?: UUID.fromString(value.toString())
@@ -150,6 +187,17 @@ class JpaOrderUpdateQueue(
     private companion object {
         const val DETAIL_LIMIT = 500
         const val UNIQUE_VIOLATION = "23505"
+        const val RESULT_ID = 0
+        const val ORDER_ID = 1
+        const val STEP = 2
+        const val OUTCOME = 3
+        const val FAILURE = 4
+        const val PAYLOAD = 5
+        const val ATTEMPTS = 6
+        val QUOTED = Regex(""""[^"]*"|'[^']*'""")
+        val PARAMETER = Regex("""parameter (\w+)""")
+        val ENUM_CONSTANT = Regex("""No enum constant (?:\w+\.)+(\w+)""")
+        val CHAIN = Regex("""\["(\w+)"\]""")
         const val INSERT = """
             INSERT INTO order_update_event (
                 result_id, order_id, step_type, outcome, failure_reason, attempt,
