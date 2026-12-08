@@ -10,9 +10,10 @@ import java.util.UUID
 
 /**
  * O que um resultado da Data Enrichment muda no Order (ADR order/0021).
- * Função pura: não grava, não lê relógio e não conhece staging. Quem persiste
- * o efeito, inclusive o "SUCCESS já aplicado" por task, é o DE-3. As colunas
- * estão na V6.
+ * Função pura: não grava, não lê relógio e não conhece staging.
+ * [decideDataEnrichment] separa aplicado, ignorado e inválido. Payload
+ * inválido não conta como tratado: o caso de uso falha e não grava.
+ * Onde o "SUCCESS já aplicado" fica persistido é decisão do DE-3 (seção 4).
  */
 const val CUSTOMER_NOT_FOUND = "CUSTOMER_NOT_FOUND"
 const val PRODUCT_NOT_FOUND = "PRODUCT_NOT_FOUND"
@@ -65,12 +66,31 @@ data class EnrichmentResult(
     val prices: List<PriceLine> = emptyList(),
 )
 
+/** Por que um SUCCESS não entra no Order. Não é resultado atrasado. */
+enum class InvalidEnrichment {
+    CUSTOMER_SNAPSHOT_MISSING,
+    PRODUCT_LINE_MISSING,
+    PRICE_LINE_MISSING,
+}
+
+sealed interface EnrichmentDecision {
+    data class Applied(val order: OrderEnrichment) : EnrichmentDecision
+    data object Ignored : EnrichmentDecision
+    data class Invalid(val reason: InvalidEnrichment) : EnrichmentDecision
+}
+
 fun initialTasks(): Map<EnrichmentTask, AppliedTask> =
     EnrichmentTask.entries.associateWith { AppliedTask() }
 
 fun applyDataEnrichment(order: OrderEnrichment, result: EnrichmentResult): OrderEnrichment =
+    when (val decision = decideDataEnrichment(order, result)) {
+        is EnrichmentDecision.Applied -> decision.order
+        EnrichmentDecision.Ignored, is EnrichmentDecision.Invalid -> order
+    }
+
+fun decideDataEnrichment(order: OrderEnrichment, result: EnrichmentResult): EnrichmentDecision =
     if (!acceptsEnrichment(order.status) || successAlreadyApplied(order, result.task)) {
-        order
+        EnrichmentDecision.Ignored
     } else {
         when (result.outcome) {
             EnrichmentOutcome.SUCCESS -> applySuccess(order, result)
@@ -84,11 +104,34 @@ private fun acceptsEnrichment(status: OrderStatus): Boolean =
 private fun successAlreadyApplied(order: OrderEnrichment, task: EnrichmentTask): Boolean =
     order.tasks[task]?.successApplied == true
 
-private fun applySuccess(order: OrderEnrichment, result: EnrichmentResult): OrderEnrichment {
-    val written = writePayload(order, result) ?: return order
+private fun applySuccess(order: OrderEnrichment, result: EnrichmentResult): EnrichmentDecision {
+    val reason = invalidSuccess(order, result)
+    val written = if (reason == null) writePayload(order, result) else null
+    if (reason != null || written == null) {
+        val missing = reason ?: InvalidEnrichment.CUSTOMER_SNAPSHOT_MISSING
+        return EnrichmentDecision.Invalid(missing)
+    }
     val tasks = written.tasks + (result.task to AppliedTask(successApplied = true, missingMasterData = false))
     val desired = if (pendingMissing(tasks)) AWAITING_MASTER_DATA else PROCESSING
-    return written.copy(tasks = tasks, status = moveOrderStatus(written.status, desired))
+    return EnrichmentDecision.Applied(written.copy(tasks = tasks, status = moveOrderStatus(written.status, desired)))
+}
+
+private fun invalidSuccess(order: OrderEnrichment, result: EnrichmentResult): InvalidEnrichment? {
+    val missingLine = order.items.any { item ->
+        when (result.task) {
+            EnrichmentTask.CUSTOMER -> false
+            EnrichmentTask.PRODUCT -> result.products.none { it.sku == item.sku }
+            EnrichmentTask.PRICING -> result.prices.none { it.sku == item.sku }
+        }
+    }
+    return when (result.task) {
+        EnrichmentTask.CUSTOMER ->
+            if (result.customer == null) InvalidEnrichment.CUSTOMER_SNAPSHOT_MISSING else null
+        EnrichmentTask.PRODUCT ->
+            if (missingLine) InvalidEnrichment.PRODUCT_LINE_MISSING else null
+        EnrichmentTask.PRICING ->
+            if (missingLine) InvalidEnrichment.PRICE_LINE_MISSING else null
+    }
 }
 
 private fun writePayload(order: OrderEnrichment, result: EnrichmentResult): OrderEnrichment? =
@@ -98,12 +141,14 @@ private fun writePayload(order: OrderEnrichment, result: EnrichmentResult): Orde
         EnrichmentTask.PRICING -> order.copy(items = applyPriceLines(order.items, result.prices))
     }
 
-private fun applyFailure(order: OrderEnrichment, result: EnrichmentResult): OrderEnrichment =
+private fun applyFailure(order: OrderEnrichment, result: EnrichmentResult): EnrichmentDecision =
     if (result.failureCode != missingMasterDataCode(result.task)) {
-        order
+        EnrichmentDecision.Ignored
     } else {
         val tasks = order.tasks + (result.task to AppliedTask(successApplied = false, missingMasterData = true))
-        order.copy(tasks = tasks, status = moveOrderStatus(order.status, AWAITING_MASTER_DATA))
+        EnrichmentDecision.Applied(
+            order.copy(tasks = tasks, status = moveOrderStatus(order.status, AWAITING_MASTER_DATA)),
+        )
     }
 
 private fun missingMasterDataCode(task: EnrichmentTask): String = when (task) {

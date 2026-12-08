@@ -1,10 +1,10 @@
-@pending
 Feature: Atendimento parcial quando o produto está inativo
 
   Como sistema
   Quero deixar de fora só o item cujo produto saiu de linha, em vez de recusar o pedido inteiro
   Para não descartar uma venda válida por uma decisão de catálogo que o cliente não controla
 
+  @pending
   Scenario: Item com produto INACTIVE não é atendido e o Order segue
     Given um Order "#123" em "PROCESSING" com 3 itens
     And o produto do item 2 está "INACTIVE" no MS Products
@@ -15,6 +15,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And o Order segue para "Credit Validation"
     And o Order não é cancelado
 
+  @pending
   Scenario: As etapas seguintes operam só sobre os itens atendidos
     Given um Order "#123" com 3 itens, sendo o item 2 "NOT_FULFILLED"
     When Credit Validation, Stock Validation e Route Calculation executam
@@ -22,6 +23,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And nenhuma reserva de estoque é feita para o item 2
     And o cálculo de carga do Route não inclui o peso nem as dimensões do item 2
 
+  @pending
   Scenario: Order sem nenhum item atendido é cancelado
     Given um Order "#123" em "PROCESSING" com 2 itens
     And os produtos dos dois itens estão "INACTIVE" no MS Products
@@ -30,6 +32,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And o Order muda para "CANCELLED"
     And o Order não segue para "Credit Validation"
 
+  @pending
   Scenario: Produto desativado depois do enriquecimento é pego no faturamento
     Given um Order "#123" com o item 1 "FULFILLED" e as 4 etapas hard-blocking concluídas
     And o produto do item 1 passou a "INACTIVE" depois da Product Enrichment
@@ -38,6 +41,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And o motivo do item 1 é "PRODUCT_INACTIVE"
     And a fatura não inclui o item 1
 
+  @pending
   Scenario: Produto desativado depois de faturado não altera o Order
     Given um Order "#123" já faturado, com o item 1 "FULFILLED"
     When o produto do item 1 passa a "INACTIVE" no MS Products
@@ -60,6 +64,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And o Order volta para "PROCESSING"
     And o Order não é cancelado
 
+  @pending
   Scenario: Estoque do item que cai no faturamento é liberado, não vaza
     Given um Order "#123" com 3 itens reservados e Credit Hold ativo
     And o produto do item 3 passou a "INACTIVE" depois da Stock Validation
@@ -69,6 +74,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And o stockReservationId permanece o mesmo
     And as unidades do item 3 voltam para a Available Quantity
 
+  @pending
   Scenario: Crédito excedente é liberado na conversão
     Given um Order "#123" com Credit Hold de 500,00
     And o item 3, de 100,00, virou "NOT_FULFILLED" no faturamento
@@ -77,6 +83,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And 100,00 voltam para o Available Credit do Customer
     And nenhum hold permanece ativo para esse Order
 
+  @pending
   Scenario: Rota não é refeita, e isso é deliberado
     Given um Order "#123" cuja rota foi calculada com 3 itens
     And o item 3 virou "NOT_FULFILLED" no faturamento
@@ -85,6 +92,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And nenhuma liberação de rota acontece
     And a razão é que carga superdimensionada não prende recurso de terceiros
 
+  @pending
   Scenario: Cliente é avisado do atendimento parcial, sem detalhe de item
     Given um Order "#123" faturado com o item 2 "NOT_FULFILLED"
     When o Order muda para "COMPLETED"
@@ -92,6 +100,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And a mensagem não lista quais itens ficaram de fora
     And nenhuma notificação adicional por item é enviada
 
+  @pending
   Scenario: Todos os itens caem no faturamento e o Order compensa
     Given um Order "#123" com 2 itens, Credit Hold ativo e Stock Reservation ativa
     And os produtos dos dois itens passaram a "INACTIVE"
@@ -101,6 +110,7 @@ Feature: Atendimento parcial quando o produto está inativo
     And crédito e estoque são liberados integralmente
     And o Order termina em "CANCELLED"
 
+  @pending
   Scenario: Liberação parcial é idempotente
     Given um Order "#123" cujo item 3 já teve o estoque liberado
     When a task "release-stock-reservation" é reexecutada para o item 3

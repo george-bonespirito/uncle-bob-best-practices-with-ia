@@ -16,6 +16,8 @@ class JpaOrderRepository internal constructor(
 
     override fun save(order: Order): Order = springData.save(order)
 
+    override fun findById(id: UUID): Order? = springData.findByIdWithItems(id)
+
     override fun findExistingSourceOrderNumbers(
         sourceSystemCode: String,
         sourceOrderNumbers: Collection<String>,
@@ -23,6 +25,9 @@ class JpaOrderRepository internal constructor(
 }
 
 internal interface SpringDataOrderRepository : JpaRepository<Order, UUID> {
+
+    @Query("select distinct o from Order o left join fetch o.items where o.id = :id")
+    fun findByIdWithItems(@Param("id") id: UUID): Order?
 
     /**
      * Usa o índice do UNIQUE (source_system_code, source_order_number) de V2, com o código

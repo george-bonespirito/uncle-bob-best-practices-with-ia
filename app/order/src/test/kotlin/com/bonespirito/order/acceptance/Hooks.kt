@@ -15,6 +15,8 @@ class Hooks(
         // A limpeza só roda quando essa tarefa sai: senão o DELETE de orders
         // pega o insert de order_items no meio.
         processamento.aguardaTerminar()
+        jdbcTemplate.execute("DELETE FROM applied_processing_result")
+        jdbcTemplate.execute("DELETE FROM enrichment_task_state")
         jdbcTemplate.execute("DELETE FROM order_items")
         jdbcTemplate.execute("DELETE FROM orders")
         jdbcTemplate.execute("DELETE FROM import_batch_row_errors")

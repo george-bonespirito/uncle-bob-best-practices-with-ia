@@ -46,15 +46,18 @@ class DataEnrichmentTest {
     @Test
     fun `SUCCESS de cliente sem snapshot nao e aplicado`() {
         val order = processing(item("SKU-1"))
+        val result = EnrichmentResult(CUSTOMER, SUCCESS)
 
-        val next = applyDataEnrichment(order, EnrichmentResult(CUSTOMER, SUCCESS))
+        val next = applyDataEnrichment(order, result)
 
         assertThat(next).isEqualTo(order)
+        assertThat(decideDataEnrichment(order, result))
+            .isEqualTo(EnrichmentDecision.Invalid(InvalidEnrichment.CUSTOMER_SNAPSHOT_MISSING))
     }
 
     @Test
     fun `SUCCESS de produto grava o snapshot de cada item e separa ACTIVE de INACTIVE`() {
-        val order = processing(item("SKU-A"), item("SKU-B"), item("SKU-C"))
+        val order = processing(item("SKU-A"), item("SKU-B"))
         val active = ProductSnapshotData("Parafuso", "Ferragens")
         val inactive = ProductSnapshotData("Tinta", "Acabamento")
 
@@ -77,11 +80,31 @@ class DataEnrichmentTest {
         assertThat(bySku.getValue("SKU-B").product).isEqualTo(inactive)
         assertThat(bySku.getValue("SKU-B").fulfillmentStatus).isEqualTo(NOT_FULFILLED)
         assertThat(bySku.getValue("SKU-B").notFulfilledReason).isEqualTo(PRODUCT_INACTIVE)
-        assertThat(bySku.getValue("SKU-C").product).isNull()
-        assertThat(bySku.getValue("SKU-C").fulfillmentStatus).isNull()
         assertThat(bySku.getValue("SKU-A").price).isNull()
         assertThat(next.status).isEqualTo(PROCESSING)
         assertThat(next.tasks.getValue(PRODUCT).successApplied).isTrue()
+    }
+
+    @Test
+    fun `SUCCESS sem linha para algum SKU e invalido e nao marca a task`() {
+        val order = processing(item("SKU-A"), item("SKU-B"))
+        val product = EnrichmentResult(
+            PRODUCT,
+            SUCCESS,
+            products = listOf(ProductLine("SKU-A", ProductSnapshotData("Parafuso", "Ferragens"), ACTIVE)),
+        )
+        val price = EnrichmentResult(
+            PRICING,
+            SUCCESS,
+            prices = listOf(PriceLine("SKU-A", PriceSnapshot(BigDecimal("10.00"), "BRL"))),
+        )
+
+        assertThat(decideDataEnrichment(order, product))
+            .isEqualTo(EnrichmentDecision.Invalid(InvalidEnrichment.PRODUCT_LINE_MISSING))
+        assertThat(decideDataEnrichment(order, price))
+            .isEqualTo(EnrichmentDecision.Invalid(InvalidEnrichment.PRICE_LINE_MISSING))
+        assertThat(applyDataEnrichment(order, product)).isEqualTo(order)
+        assertThat(applyDataEnrichment(order, price)).isEqualTo(order)
     }
 
     @Test
@@ -129,10 +152,9 @@ class DataEnrichmentTest {
             assertThat(next.customerSnapshot).isNull()
         }
 
-        val outroCodigo = applyDataEnrichment(
-            processing(item("SKU-1")),
-            EnrichmentResult(CUSTOMER, FAILURE, failureCode = "TIMEOUT", customer = customer("Ada", "1")),
-        )
+        val timeout = EnrichmentResult(CUSTOMER, FAILURE, failureCode = "TIMEOUT", customer = customer("Ada", "1"))
+        val outroCodigo = applyDataEnrichment(processing(item("SKU-1")), timeout)
+        assertThat(decideDataEnrichment(processing(item("SKU-1")), timeout)).isEqualTo(EnrichmentDecision.Ignored)
         assertThat(outroCodigo.status).isEqualTo(PROCESSING)
         assertThat(outroCodigo.customerSnapshot).isNull()
         assertThat(outroCodigo.tasks.values).allMatch { !it.missingMasterData }
@@ -228,6 +250,8 @@ class DataEnrichmentTest {
         )
         val failureDepois = applyDataEnrichment(applied, failure(CUSTOMER, CUSTOMER_NOT_FOUND))
 
+        assertThat(decideDataEnrichment(applied, failure(CUSTOMER, CUSTOMER_NOT_FOUND)))
+            .isEqualTo(EnrichmentDecision.Ignored)
         assertThat(segundoSuccess).isEqualTo(applied)
         assertThat(failureDepois).isEqualTo(applied)
         assertThat(applied.customerSnapshot?.legalName).isEqualTo("Ada")
@@ -266,6 +290,8 @@ class DataEnrichmentTest {
                 EnrichmentResult(CUSTOMER, SUCCESS, customer = customer("Ada", "1")),
             )
             val failure = applyDataEnrichment(order, failure(PRODUCT, PRODUCT_NOT_FOUND))
+            assertThat(decideDataEnrichment(order, failure(PRODUCT, PRODUCT_NOT_FOUND)))
+                .isEqualTo(EnrichmentDecision.Ignored)
             assertThat(success).isEqualTo(order)
             assertThat(failure).isEqualTo(order)
         }
