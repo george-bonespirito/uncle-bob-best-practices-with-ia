@@ -9,6 +9,7 @@ import com.bonespirito.order.application.port.UpdateLineStatus
 import com.bonespirito.order.domain.policy.EnrichmentOutcome
 import com.bonespirito.order.domain.policy.EnrichmentResult
 import com.bonespirito.order.domain.policy.EnrichmentTask
+import com.fasterxml.jackson.core.JacksonException
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
@@ -51,10 +52,35 @@ class JpaOrderUpdateQueue(
         }
     }
 
+    /**
+     * A linha que não vira comando (JSON ou step ilegível) fica FAILED
+     * na mesma transação, com a reivindicação já contada, e a fila segue.
+     * Voltar atrás deixaria a linha PENDING e travaria as de trás.
+     */
     override fun claim(): ClaimedUpdate? {
-        val id = lockPending() ?: return null
-        jdbc.update(MARK_CLAIMED, id)
-        return jdbc.query(SELECT_ONE, claimedMapper(), id).first()
+        fun motivo(error: Throwable): String {
+            var current: Throwable? = error
+            var chosen = error.javaClass.simpleName
+            while (current != null) {
+                val message = current.message
+                if (!message.isNullOrBlank()) {
+                    chosen = "${current.javaClass.simpleName}: $message"
+                }
+                current = current.cause
+            }
+            return chosen.take(DETAIL_LIMIT)
+        }
+        while (true) {
+            val id = lockPending() ?: return null
+            jdbc.update(MARK_CLAIMED, id)
+            try {
+                return jdbc.query(SELECT_ONE, claimedMapper(), id).first()
+            } catch (error: IllegalArgumentException) {
+                jdbc.update(FAIL, motivo(error), id)
+            } catch (error: JacksonException) {
+                jdbc.update(FAIL, motivo(error), id)
+            }
+        }
     }
 
     override fun close(resultId: UUID, attempts: Int) {

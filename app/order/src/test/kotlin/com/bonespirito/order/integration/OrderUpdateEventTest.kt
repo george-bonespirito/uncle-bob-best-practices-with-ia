@@ -38,8 +38,10 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.dao.TransientDataAccessResourceException
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionOperations
 import java.math.BigDecimal
+import java.sql.Timestamp
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -73,6 +75,9 @@ class OrderUpdateEventTest {
 
     @Autowired
     private lateinit var transactions: TransactionOperations
+
+    @Autowired
+    private lateinit var jdbc: JdbcTemplate
 
     private val endereco = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd")
     private val quando = Instant.parse("2026-12-08T00:00:00Z")
@@ -360,6 +365,78 @@ class OrderUpdateEventTest {
         soltar.countDown()
         threads.forEach { assertThat(it.join(Duration.ofSeconds(10))).isTrue() }
         assertThat(erros).isEmpty()
+    }
+
+    @Test
+    fun `json ilegivel na frente vira FAILED e a linha de tras e aplicada`() {
+        val ruim = orders.save(pedido(PROCESSING))
+        val boa = orders.save(pedido(PROCESSING))
+        val ruimId = UUID.randomUUID()
+        val boaId = UUID.randomUUID()
+        gravarLinha(ruim.id, ruimId, quando, "CUSTOMER", """{"nada": true}""")
+        queue.enqueue(evento(boa.id, boaId, cliente(), quando.plusSeconds(1)))
+
+        pool.consumeUntilEmpty()
+
+        val linhaRuim = queue.find(ruimId)!!
+        val linhaBoa = queue.find(boaId)!!
+        assertThat(linhaRuim.status).isEqualTo(FAILED)
+        assertThat(linhaRuim.applyAttempts).isEqualTo(1)
+        assertThat(linhaRuim.failureDetail).contains("task")
+        assertThat(linhaBoa.status).isEqualTo(DONE)
+        assertThat(orders.findById(boa.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+        assertThat(orders.findById(ruim.id)!!.customerSnapshot).isNull()
+
+        pool.consumeUntilEmpty()
+        val deNovo = queue.find(ruimId)!!
+        assertThat(deNovo.status).isEqualTo(FAILED)
+        assertThat(deNovo.applyAttempts).isEqualTo(1)
+    }
+
+    @Test
+    fun `linha ilegivel no meio da fila nao segura as outras`() {
+        val antes = orders.save(pedido(PROCESSING))
+        val meio = orders.save(pedido(PROCESSING))
+        val depois = orders.save(pedido(PROCESSING))
+        val antesId = UUID.randomUUID()
+        val meioId = UUID.randomUUID()
+        val depoisId = UUID.randomUUID()
+        queue.enqueue(evento(antes.id, antesId, cliente(), quando))
+        gravarLinha(meio.id, meioId, quando.plusSeconds(1), "NAO_EXISTE", null)
+        queue.enqueue(evento(depois.id, depoisId, cliente(), quando.plusSeconds(2)))
+
+        pool.consumeUntilEmpty()
+
+        assertThat(queue.find(antesId)!!.status).isEqualTo(DONE)
+        assertThat(orders.findById(antes.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+        val linhaMeio = queue.find(meioId)!!
+        assertThat(linhaMeio.status).isEqualTo(FAILED)
+        assertThat(linhaMeio.applyAttempts).isEqualTo(1)
+        assertThat(linhaMeio.failureDetail).contains("NAO_EXISTE")
+        assertThat(queue.find(depoisId)!!.status).isEqualTo(DONE)
+        assertThat(orders.findById(depois.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+    }
+
+    private fun gravarLinha(
+        orderId: UUID,
+        resultId: UUID,
+        occurredAt: Instant,
+        stepType: String,
+        payload: String?,
+    ) {
+        jdbc.update(
+            """
+            INSERT INTO order_update_event (
+                result_id, order_id, step_type, outcome, failure_reason, attempt,
+                occurred_at, payload, line_status, apply_attempts
+            ) VALUES (?, ?, ?, 'SUCCESS', NULL, 1, ?, ?, 'PENDING', 0)
+            """,
+            resultId,
+            orderId,
+            stepType,
+            Timestamp.from(occurredAt),
+            payload,
+        )
     }
 
     private fun cliente() = EnrichmentResult(
