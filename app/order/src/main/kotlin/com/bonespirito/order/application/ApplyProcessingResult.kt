@@ -6,10 +6,12 @@ import java.util.UUID
 
 /**
  * Aplica um resultado da Data Enrichment ao Order (ADR raiz 0009).
- * Quem chama, nos testes, é o próprio teste: ainda não há staging nem Kafka.
+ * Quem chama é o pool da staging. O teste também chama, porque o consumer
+ * Kafka que grava a linha é o DE-5.
+ * @return quantas tentativas este resultado usou, contando o conflito de version.
  */
 interface ApplyProcessingResult {
-    fun apply(command: ProcessingResultCommand)
+    fun apply(command: ProcessingResultCommand): Int
 }
 
 data class ProcessingResultCommand(

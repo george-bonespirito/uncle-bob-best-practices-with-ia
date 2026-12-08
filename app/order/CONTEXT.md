@@ -81,7 +81,7 @@ Tópico Kafka `.dlt` companheiro de cada um dos 7 tópicos de resultado (ex: `or
 _Avoid_: fila de erro (genérico), tópico de erro (não nomeia o mecanismo Kafka específico)
 
 **Failed Update Event**:
-Linha da `order_update_event` que o pool `SKIP LOCKED` não conseguiu aplicar ao Order: falha permanente, ou falha transitória que esgotou as tentativas. A linha fica na staging, marcada como falha e com o motivo, e não vai ao DLT. A mensagem original já foi consumida, e nada trava a partition. Resolução manual: corrigir a causa e devolver a linha à fila. Ver [[0021-applying-data-enrichment-results]], revisão de 2026-12-05.
+Linha da `order_update_event` que o pool `SKIP LOCKED` não conseguiu aplicar ao Order: falha permanente, ou falha transitória que esgotou as tentativas. A linha fica na staging, marcada como falha e com o motivo, e não vai ao DLT. A mensagem original já foi consumida, e nada trava a partition. Resolução manual: corrigir a causa e devolver a linha à fila. O pool tenta de novo na hora, sem espera (intervalo 0), até 3 reivindicações. A `applied_processing_result` continua a memória do caso de uso; a dedupe da fila é o `resultId` único na gravação da linha, e um resultado que o caso de uso já aplicou fecha a linha. Ver [[0021-applying-data-enrichment-results]], revisão de 2026-12-05.
 _Avoid_: DLT, dead letter (o DLT é só para o que falha antes da staging)
 
 **DLT Envelope**:

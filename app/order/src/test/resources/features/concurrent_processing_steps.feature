@@ -1,4 +1,4 @@
-@pending
+@integration
 Feature: Concorrência entre as tasks de Data Enrichment no mesmo Order
 
   Como sistema

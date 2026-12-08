@@ -1,6 +1,7 @@
 package com.bonespirito.order.domain
 
 import jakarta.persistence.CascadeType
+import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Embedded
 import jakarta.persistence.Entity
@@ -49,7 +50,19 @@ class Order(
     @Version
     var version: Long = 0
 
+    /**
+     * Sobe a cada mudança de item. O Hibernate não suja o Order quando só
+     * o OrderItem muda, e sem esta marca o @Version não sobe (ADR 0021 §5).
+     */
+    @Column(name = "item_write_mark")
+    var itemWriteMark: Long = 0
+        protected set
+
     /** Nulo até o SUCCESS da Customer Enrichment (PRD). Quem aplica é o DE-3. */
     @Embedded
     var customerSnapshot: CustomerSnapshot? = null
+
+    fun noteItemChange() {
+        itemWriteMark += 1
+    }
 }
