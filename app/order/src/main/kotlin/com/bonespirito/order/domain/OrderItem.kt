@@ -14,8 +14,8 @@ import java.util.UUID
 
 /**
  * Item do Order. Os campos da Data Enrichment nascem nulos.
- * Mudar o item não incrementa o version do agregado: o Hibernate não suja o
- * Order, e forçar esse incremento é o DE-4 (ADR order/0021, seção 5).
+ * Cada campo que muda chama [Order.noteItemChange]: sem isso o Hibernate
+ * não suja o Order e o @Version não sobe (ADR order/0021, seção 5).
  */
 @Entity
 @Table(name = "order_items")
@@ -32,18 +32,29 @@ class OrderItem(
 ) {
     @Embedded
     var productSnapshot: ProductSnapshot? = null
+        set(value) = assign(field, value) { field = value }
 
     @Column(name = "unit_price", precision = 19, scale = 2)
     var unitPrice: BigDecimal? = null
+        set(value) = assign(field, value) { field = value }
 
     @Column(name = "currency", length = 16)
     var currency: String? = null
+        set(value) = assign(field, value) { field = value }
 
     @Enumerated(EnumType.STRING)
     @Column(name = "fulfillment_status", length = 20)
     var fulfillmentStatus: FulfillmentStatus? = null
+        set(value) = assign(field, value) { field = value }
 
     @Enumerated(EnumType.STRING)
     @Column(name = "not_fulfilled_reason", length = 30)
     var notFulfilledReason: NotFulfilledReason? = null
+        set(value) = assign(field, value) { field = value }
+
+    private fun assign(current: Any?, value: Any?, write: () -> Unit) {
+        if (current == value) return
+        write()
+        order.noteItemChange()
+    }
 }

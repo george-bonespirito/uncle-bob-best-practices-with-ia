@@ -93,6 +93,8 @@ val integrationTest = tasks.register<Test>("integrationTest") {
 
     systemProperty("spring.profiles.active", "integration")
     systemProperty("integration.postgres.enabled", "true")
+    // O junit-platform.properties tira @integration do check (H2). Aqui o cenário roda.
+    systemProperty("cucumber.filter.tags", "not @pending")
 
     // Deixa explícito que os binários/initdb têm de gravar num diretório do workspace,
     // não em /tmp de outro usuário. O valor é repassado para o listener via system property.
