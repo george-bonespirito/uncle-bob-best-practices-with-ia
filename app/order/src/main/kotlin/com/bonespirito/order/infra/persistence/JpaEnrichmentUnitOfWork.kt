@@ -28,6 +28,8 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import org.springframework.stereotype.Repository
+import java.sql.SQLException
+import java.util.ArrayDeque
 import java.util.UUID
 
 @Repository
@@ -70,9 +72,9 @@ class JpaEnrichmentUnitOfWork internal constructor(
         } catch (conflict: OptimisticLockingFailureException) {
             throw OrderVersionConflict(order.id, conflict)
         } catch (duplicate: DataIntegrityViolationException) {
-            // As 3 linhas da task nascem no primeiro resultado. Duas primeiras
-            // escritas em paralelo batem nessa chave antes do @Version.
-            throw OrderVersionConflict(order.id, duplicate)
+            // A chave da task nasce no primeiro resultado. Documento longo
+            // e preço fora da escala não são essa corrida e sobem como estão.
+            throw if (isEnrichmentTaskKey(duplicate)) OrderVersionConflict(order.id, duplicate) else duplicate
         }
     }
 
@@ -173,6 +175,30 @@ internal interface SpringDataEnrichmentTaskRepository : JpaRepository<Enrichment
 }
 
 internal interface SpringDataAppliedResultRepository : JpaRepository<AppliedProcessingResultEntity, UUID>
+
+private const val TASK_STATE = "enrichment_task_state"
+private const val UNIQUE_VIOLATION = "23505"
+
+private fun isEnrichmentTaskKey(error: Throwable): Boolean {
+    val frames = causalFrames(error)
+    val unique = frames.any { (it as? SQLException)?.sqlState == UNIQUE_VIOLATION }
+    val taskKey = frames.any { it.message.orEmpty().contains(TASK_STATE, ignoreCase = true) }
+    return unique && taskKey
+}
+
+private fun causalFrames(error: Throwable): List<Throwable> {
+    val frames = ArrayList<Throwable>()
+    val pending = ArrayDeque<Throwable>()
+    pending.add(error)
+    while (pending.isNotEmpty()) {
+        val frame = pending.removeFirst()
+        if (frame in frames) continue
+        frames.add(frame)
+        frame.cause?.let { pending.add(it) }
+        (frame as? SQLException)?.nextException?.let { pending.add(it) }
+    }
+    return frames
+}
 
 private fun CustomerSnapshot?.toData(): CustomerSnapshotData? {
     val name = this?.legalName

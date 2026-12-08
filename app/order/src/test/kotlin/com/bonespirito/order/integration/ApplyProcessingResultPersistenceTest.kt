@@ -28,6 +28,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.support.TransactionOperations
 import java.time.Duration
 import java.time.Instant
@@ -169,13 +170,37 @@ class ApplyProcessingResultPersistenceTest {
         assertThat(atual.version).isEqualTo(2)
     }
 
-    private fun cliente(orderId: UUID, resultId: UUID) = ProcessingResultCommand(
+    @Test
+    fun `documento de 21 caracteres sai como erro de dado sem nova tentativa`() {
+        val order = orders.save(novoPedido())
+        val leituras = AtomicInteger(0)
+        val porta = object : EnrichmentUnitOfWork by work {
+            override fun load(orderId: UUID): LoadedEnrichment? {
+                leituras.incrementAndGet()
+                return work.load(orderId)
+            }
+        }
+        val caso = ApplyProcessingResultService(porta, transactions)
+        val documento = "123456789012345678901"
+
+        assertThatThrownBy {
+            caso.apply(cliente(order.id, UUID.randomUUID(), documento))
+        }.isInstanceOf(DataIntegrityViolationException::class.java)
+
+        assertThat(leituras.get()).isEqualTo(1)
+        val atual = work.load(order.id)!!
+        assertThat(atual.state.customerSnapshot).isNull()
+        assertThat(atual.state.status).isEqualTo(PROCESSING)
+        assertThat(atual.version).isEqualTo(order.version)
+    }
+
+    private fun cliente(orderId: UUID, resultId: UUID, document: String = "12345678901") = ProcessingResultCommand(
         resultId,
         orderId,
         EnrichmentResult(
             CUSTOMER,
             SUCCESS,
-            customer = CustomerSnapshotData("Ada", "12345678901", addressId),
+            customer = CustomerSnapshotData("Ada", document, addressId),
         ),
     )
 
