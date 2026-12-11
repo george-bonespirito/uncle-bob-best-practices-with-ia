@@ -46,7 +46,11 @@
 # bloco da credencial roda em subshell: o umask 077 e o `auth` não vazam para o
 # resto do step, nem para o buildkitd que o buildctl-daemonless.sh sobe.
 #
-# Memória: requests 2560Mi, limit 3Gi. O 000102 diz que 3Gi segue válido.
+# Memória dos steps de build (build-images-pr, build-dev, build-qa):
+# pedido 2560Mi, limite 4Gi. O pedido não muda: o agendador reserva o
+# mesmo 2560Mi; o 1Gi a mais é teto de cgroup em runtime. O check e o
+# publish continuam em 3Gi. O teto de 4Gi revertido em e7f5f86 era o do
+# step check, junto com o BuildKit rootless que quebrava o act.
 # Não li o cluster. O check --offline depois da publicação fica no workflow prove.
 
 variables:
@@ -109,7 +113,7 @@ steps:
           requests:
             memory: 2560Mi
           limits:
-            memory: 3Gi
+            memory: 4Gi
     commands:
       - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,name=uncle-bob-qa:pr-check,push=false
     when:
@@ -138,7 +142,7 @@ steps:
           requests:
             memory: 2560Mi
           limits:
-            memory: 3Gi
+            memory: 4Gi
     commands:
       - |
         (
@@ -175,7 +179,7 @@ steps:
           requests:
             memory: 2560Mi
           limits:
-            memory: 3Gi
+            memory: 4Gi
     commands:
       - |
         (
