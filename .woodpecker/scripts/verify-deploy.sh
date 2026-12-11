@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copiado de bonespirito-cluster-k3s-infra, docs/woodpecker/verify-deploy.sh
-# (infra 523d048), entregue no devops.infra-000104. Só estas linhas de origem
+# (infra 919fa9a), entregue no devops.infra-000110. Só estas linhas de origem
 # foram acrescentadas; o resto é igual. Mudança de comportamento vai pelo
 # devops.infra, não aqui.
 # Verificacao pos-deploy do ms-order (ADR-038). Roda no step verify-deploy do
@@ -17,6 +17,10 @@ apk add --no-cache -q curl jq >/dev/null
 SA=/var/run/secrets/kubernetes.io/serviceaccount
 API=https://kubernetes.default.svc
 k() { curl -sf --cacert "$SA/ca.crt" -H "Authorization: Bearer $(cat "$SA/token")" "$API$1"; }
+# Pede ao ArgoCD que releia o Git agora, em vez de esperar o polling.
+refresh() { curl -sf -o /dev/null --cacert "$SA/ca.crt" -H "Authorization: Bearer $(cat "$SA/token")" \
+  -X PATCH -H 'Content-Type: application/merge-patch+json' \
+  -d '{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"}}}' "$API$APP" || true; }
 APP=/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/ms-order
 DEP=/apis/apps/v1/namespaces/default/deployments/ms-order
 fim=$(( $(date +%s) + ${VERIFY_TIMEOUT:-900} ))
@@ -25,6 +29,7 @@ while :; do
   st=$(k "$APP" | jq -r '"\(.status.sync.status)/\(.status.health.status)"')
   echo "$(date -u +%T) imagem=${img##*@} argocd=$st"
   case "$img" in *"@$DIGEST") [ "$st" = "Synced/Healthy" ] && break ;; esac
+  refresh
   [ "$(date +%s)" -lt "$fim" ] || { echo "RESULTADO: FALHA - digest $DIGEST nao chegou ao Deployment com Synced/Healthy em ${VERIFY_TIMEOUT:-900}s"; exit 1; }
   sleep 20
 done

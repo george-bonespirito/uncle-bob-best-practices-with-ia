@@ -1,0 +1,95 @@
+# Provas das imagens dev e qa, e a única promoção da tag móvel main.
+# Só em push na main, depois do workflow images. Cada workflow fica com
+# os 60 min do repositório. No #120 o prove-contract dividia esse limite
+# com o build e foi cancelado; o publish esperou na fila.
+#
+# A tag main de dev e de qa só anda no promote-main, depois das duas
+# provas. O script promote-main.sh não muda. Se uma prova falha, a tag
+# fica onde estava.
+#
+# Sem filtro de caminho: o de images.yaml continua o único. depends_on
+# é obrigatório (sem optional). No Woodpecker 3.20.1 isso exclui este
+# workflow quando images não entra no pipeline, então a tag não anda
+# num SHA que o images não construiu.
+#
+# O clone daqui é outro. O prepare-workspace repete o chown do uid 1000
+# para o gradle escrever em app/build. Não muda a ordem das provas.
+#
+# Secrets, via from_secret, só no promote-main, e o script não imprime:
+#   - ghcr_user  → george-bonespirito
+#   - ghcr_token → PAT escopo write:packages
+
+when:
+  - event: push
+    branch: main
+
+depends_on:
+  - images
+
+variables:
+  - &ghcr_owner george-bonespirito
+  - &dev_image 'ghcr.io/george-bonespirito/uncle-bob-dev:${CI_COMMIT_SHA}'
+  - &qa_image 'ghcr.io/george-bonespirito/uncle-bob-qa:${CI_COMMIT_SHA}'
+
+steps:
+  - name: prepare-workspace
+    image: alpine:3.20
+    commands:
+      - chmod -R a+rX .
+      - chown -R 1000:1000 .
+    when:
+      - event: push
+        branch: main
+
+  - name: prove-contract
+    image: *dev_image
+    directory: app
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
+    commands:
+      - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+    when:
+      - event: push
+        branch: main
+
+  # Prova da qa com o MESMO comando que o PR roda (check --dry-run sem
+  # integrationTest, depois :order:integrationTest em PostgreSQL embutido). Sem
+  # isto, `main` da qa andaria sem nenhuma prova da própria qa.
+  - name: prove-qa
+    image: *qa_image
+    environment:
+      STEP_IMAGE: *qa_image
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
+    commands:
+      - bash .woodpecker/scripts/gradle-in-image.sh integration
+    when:
+      - event: push
+        branch: main
+
+  # Só aqui a tag `main` anda. Revisar .woodpecker/scripts/promote-main.sh com
+  # atenção: é o único script que escreve no registry. Usa o mesmo ghcr_token do
+  # build, só neste step, e nunca o imprime.
+  - name: promote-main
+    image: alpine:3.20
+    environment:
+      GHCR_OWNER: *ghcr_owner
+      GHCR_USER:
+        from_secret: ghcr_user
+      GHCR_TOKEN:
+        from_secret: ghcr_token
+    commands:
+      - sh .woodpecker/scripts/promote-main.sh
+    when:
+      - event: push
+        branch: main
