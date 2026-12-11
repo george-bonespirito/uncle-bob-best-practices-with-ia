@@ -61,7 +61,8 @@ steps:
   # e o rollout fechar. O resultado fica na última linha do log, `RESULTADO: OK`
   # ou `RESULTADO: FALHA`, legível pela API do Woodpecker sem token. Com o
   # ms-order em replicas 0, reporta "aplicado, sem replica" e não falha.
-  # O ServiceAccount deploy-verify só lê a Application e o Deployment do ms-order.
+  # O ServiceAccount deploy-verify lê o Deployment e a Application ms-order
+  # e faz patch só nessa Application (refresh). Permissão no infra 919fa9a.
   # O script fica em arquivo, fora deste YAML, porque o Woodpecker troca a sintaxe
   # cifrão-e-chaves antes de rodar o step e o script usa essa sintaxe de shell.
   # O Jib grava o digest da imagem em app/order/build/jib-image.digest.

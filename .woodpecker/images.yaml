@@ -5,23 +5,19 @@
 # depende mais de uma dev já publicada.
 #
 # Tag móvel `main`: o .woodpecker/check.yaml roda o check e o integrationTest dos
-# PRs nas imagens uncle-bob-dev:main e uncle-bob-qa:main. O build publica SÓ a tag
-# do SHA. A `main` só anda depois das provas, no fim do push da main: prove-contract
-# (check --offline na dev), prove-qa (o mesmo integrationTest que o PR roda, na qa)
-# e promote-main (repassa `main` para o digest da tag do SHA, pela API do registry,
-# sem imagem nova). Se qualquer prova falhar, `main` fica onde estava e os PRs
-# seguem numa imagem boa. O push da main só roda este arquivo quando ele dispara
-# (mudou images/, build.gradle.kts, libs.versions.toml...), então `main` aponta
-# para o último push provado que mexeu na toolchain, e é isso que o cache de
-# dependências precisa. O custo é o prove-qa (uns 3 min) e o promote-main (segundos).
+# PRs nas imagens uncle-bob-dev:main e uncle-bob-qa:main. Este arquivo publica SÓ
+# a tag do SHA. A `main` só anda no workflow prove (.woodpecker/prove.yaml),
+# depois de prove-contract e prove-qa, no passo promote-main. Se qualquer prova
+# falhar, `main` fica onde estava. O filtro de caminho continua só aqui.
+# O prove não o copia: depends_on: [images] obrigatório, e no Woodpecker 3.20.1
+# isso tira o prove do pipeline quando images não entra. A tag não anda sem build.
 #
 # Secrets (Woodpecker, via from_secret — nunca em arquivo):
 #   - ghcr_user  → george-bonespirito (devops.infra-000099)
 #   - ghcr_token → PAT escopo write:packages
 #
-# Dono do pacote no GHCR: âncora `ghcr_owner`. O campo `image` do
-# prove-contract não expande variáveis de `environment`, só CI_* e globais,
-# então a âncora `dev_image` repete o owner.
+# Dono do pacote no GHCR: âncora `ghcr_owner`. As âncoras da imagem dev/qa
+# ficam no workflow prove: o campo `image` não expande `environment`.
 #
 # Builder: BuildKit rootless, ADR-037 do infra (devops.infra-000102, infra
 # dc5117f). Imagem docker.io/moby/buildkit:v0.23.2-rootless, digest do índice.
@@ -50,14 +46,15 @@
 # bloco da credencial roda em subshell: o umask 077 e o `auth` não vazam para o
 # resto do step, nem para o buildkitd que o buildctl-daemonless.sh sobe.
 #
-# Memória: requests 2560Mi, limit 3Gi. O 000102 diz que 3Gi segue válido.
-# Não li o cluster. O prove-contract repete o check --offline depois da
-# publicação.
+# Memória dos steps de build (build-images-pr, build-dev, build-qa):
+# pedido 2560Mi, limite 4Gi. O pedido não muda: o agendador reserva o
+# mesmo 2560Mi; o 1Gi a mais é teto de cgroup em runtime. O check e o
+# publish continuam em 3Gi. O teto de 4Gi revertido em e7f5f86 era o do
+# step check, junto com o BuildKit rootless que quebrava o act.
+# Não li o cluster. O check --offline depois da publicação fica no workflow prove.
 
 variables:
   - &ghcr_owner george-bonespirito
-  - &dev_image 'ghcr.io/george-bonespirito/uncle-bob-dev:${CI_COMMIT_SHA}'
-  - &qa_image 'ghcr.io/george-bonespirito/uncle-bob-qa:${CI_COMMIT_SHA}'
   - &buildkit 'docker.io/moby/buildkit:v0.23.2-rootless@sha256:cab936745de5d673465948f1e93ff4d6e372bbe33f218afd3314eba45a6f85a9'
 
 when:
@@ -85,9 +82,8 @@ when:
 
 steps:
   # O build roda como uid 1000. O clone do Woodpecker pode ser root e
-  # ilegível. Este step (sem o securityContext do build) abre a leitura.
-  # O chown também deixa o prove-contract, que roda como uid 1000, escrever
-  # em app/build.
+  # ilegível. Este step (sem o securityContext do build) abre a leitura
+  # e deixa o uid 1000 escrever. O workflow prove tem o próprio clone.
   - name: prepare-workspace
     image: alpine:3.20
     commands:
@@ -117,7 +113,7 @@ steps:
           requests:
             memory: 2560Mi
           limits:
-            memory: 3Gi
+            memory: 4Gi
     commands:
       - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,name=uncle-bob-qa:pr-check,push=false
     when:
@@ -146,7 +142,7 @@ steps:
           requests:
             memory: 2560Mi
           limits:
-            memory: 3Gi
+            memory: 4Gi
     commands:
       - |
         (
@@ -183,7 +179,7 @@ steps:
           requests:
             memory: 2560Mi
           limits:
-            memory: 3Gi
+            memory: 4Gi
     commands:
       - |
         (
@@ -193,59 +189,6 @@ steps:
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}\n' "$auth" > "$DOCKER_CONFIG/config.json"
         )
       - buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --opt filename=images/Dockerfile --opt target=qa --output type=image,name=ghcr.io/$GHCR_OWNER/uncle-bob-qa:${CI_COMMIT_SHA},push=true --import-cache type=registry,ref=ghcr.io/george-bonespirito/uncle-bob-cache:${CI_COMMIT_SHA}
-    when:
-      - event: push
-        branch: main
-
-  - name: prove-contract
-    image: *dev_image
-    directory: app
-    backend_options:
-      kubernetes:
-        resources:
-          requests:
-            memory: 2560Mi
-          limits:
-            memory: 3Gi
-    commands:
-      - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
-    when:
-      - event: push
-        branch: main
-
-  # Prova da qa com o MESMO comando que o PR roda (check --dry-run sem
-  # integrationTest, depois :order:integrationTest em PostgreSQL embutido). Sem
-  # isto, `main` da qa andaria sem nenhuma prova da própria qa.
-  - name: prove-qa
-    image: *qa_image
-    environment:
-      STEP_IMAGE: *qa_image
-    backend_options:
-      kubernetes:
-        resources:
-          requests:
-            memory: 2560Mi
-          limits:
-            memory: 3Gi
-    commands:
-      - bash .woodpecker/scripts/gradle-in-image.sh integration
-    when:
-      - event: push
-        branch: main
-
-  # Só aqui a tag `main` anda. Revisar .woodpecker/scripts/promote-main.sh com
-  # atenção: é o único script que escreve no registry. Usa o mesmo ghcr_token do
-  # build, só neste step, e nunca o imprime.
-  - name: promote-main
-    image: alpine:3.20
-    environment:
-      GHCR_OWNER: *ghcr_owner
-      GHCR_USER:
-        from_secret: ghcr_user
-      GHCR_TOKEN:
-        from_secret: ghcr_token
-    commands:
-      - sh .woodpecker/scripts/promote-main.sh
     when:
       - event: push
         branch: main
