@@ -29,7 +29,12 @@ class ResultConsumerConfig {
         factory.consumerFactory = consumerFactory
         factory.containerProperties.ackMode = ContainerProperties.AckMode.MANUAL_IMMEDIATE
         factory.setAutoStartup(properties.listener.isAutoStartup)
-        val errors = DefaultErrorHandler(FixedBackOff(0L, 0L))
+        // 0 tentativas dava a mensagem por recuperada: o ack seguinte
+        // confirmava o offset por cima, sem linha e sem DLT. Repetir
+        // não duplica linha: a chave é o resultId.
+        val errors = DefaultErrorHandler(
+            FixedBackOff(DELIVERY_RETRY_MS, FixedBackOff.UNLIMITED_ATTEMPTS),
+        )
         errors.setCommitRecovered(false)
         errors.setAckAfterHandle(false)
         factory.setCommonErrorHandler(errors)
@@ -72,4 +77,8 @@ class ResultConsumerConfig {
 
     @Bean
     fun dltPublisher(kafka: KafkaTemplate<String, ByteArray>): DltPublisher = KafkaDltPublisher(kafka)
+
+    private companion object {
+        const val DELIVERY_RETRY_MS = 1_000L
+    }
 }

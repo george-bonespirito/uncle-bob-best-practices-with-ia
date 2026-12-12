@@ -1,5 +1,6 @@
 package com.bonespirito.order.application
 
+import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.SmartLifecycle
 import org.springframework.stereotype.Component
@@ -37,6 +38,7 @@ class OrderUpdatePoolLoop(
     private fun drain() {
         while (running.get()) {
             runCatching { pool.consumeUntilEmpty() }
+                .onFailure { log.warn("falha no pool: {}", it.javaClass.simpleName) }
             if (running.get()) {
                 LockSupport.parkNanos(IDLE_NS)
             }
@@ -44,6 +46,7 @@ class OrderUpdatePoolLoop(
     }
 
     private companion object {
+        val log = LoggerFactory.getLogger(OrderUpdatePoolLoop::class.java)
         const val IDLE_NS = 20_000_000L
         const val STOP_WAIT_MS = 5_000L
     }

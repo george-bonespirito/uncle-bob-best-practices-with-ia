@@ -36,7 +36,8 @@ class JpaOrderUpdateQueue(
 
     /**
      * A chave duplicada no PostgreSQL aborta a transação em que o insert
-     * rodou. A gravação vai numa transação própria: o chamador segue.
+     * rodou. `REQUIRES_NEW` grava e confirma fora da transação de quem
+     * chama: o rollback do chamador não desfaz a linha, e ele segue.
      */
     override fun enqueue(event: UpdateEvent): Boolean {
         val result = event.command.enrichment
@@ -172,13 +173,8 @@ class JpaOrderUpdateQueue(
                 field = mapped.joinToString(".") { it.fieldName ?: it.index.toString() }
             } else if (field == null) {
                 val text = current.message.orEmpty().replace(QUOTED, "")
-                val chain = CHAIN.findAll(text).map { it.groupValues[1] }.toList()
-                field = if (chain.isNotEmpty()) {
-                    chain.joinToString(".")
-                } else {
-                    PARAMETER.findAll(text).lastOrNull()?.groupValues?.get(1)
-                        ?: ENUM_CONSTANT.find(text)?.groupValues?.get(1)
-                }
+                field = PARAMETER.findAll(text).lastOrNull()?.groupValues?.get(1)
+                    ?: ENUM_CONSTANT.find(text)?.groupValues?.get(1)
             }
             current = current.cause
         }
@@ -209,7 +205,6 @@ class JpaOrderUpdateQueue(
         val QUOTED = Regex(""""[^"]*"|'[^']*'""")
         val PARAMETER = Regex("""parameter (\w+)""")
         val ENUM_CONSTANT = Regex("""No enum constant (?:\w+\.)+(\w+)""")
-        val CHAIN = Regex("""\["(\w+)"\]""")
         const val INSERT = """
             INSERT INTO order_update_event (
                 result_id, order_id, step_type, outcome, failure_reason, attempt,

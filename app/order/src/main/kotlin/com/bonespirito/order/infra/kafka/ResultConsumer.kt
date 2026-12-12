@@ -36,7 +36,8 @@ class ResultConsumer(
     }
 
     private fun accept(record: ConsumerRecord<String, ByteArray>) {
-        val event = mapper.toEvent(record.topic(), decoder.decode(record.topic(), record.value()))
+        val payload = record.value() ?: throw ResultDeserializationException("nulo")
+        val event = mapper.toEvent(record.topic(), decoder.decode(record.topic(), payload))
         if (stage.stage(event) == StageDecision.UnknownOrder) {
             throw UnknownOrderForResult(event.command.orderId)
         }
@@ -48,7 +49,7 @@ class ResultConsumer(
             orderId = ids.first,
             resultId = ids.second,
             topic = record.topic(),
-            payload = record.value(),
+            payload = record.value() ?: ByteArray(0),
             reason = dltReason(outcome.error),
             failedAt = clock.instant(),
             attempt = outcome.attempt,
