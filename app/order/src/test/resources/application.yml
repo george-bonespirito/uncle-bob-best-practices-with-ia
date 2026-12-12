@@ -9,3 +9,28 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+  kafka:
+    listener:
+      auto-startup: false
+    bootstrap-servers: localhost:1
+    consumer:
+      group-id: ms-order-results
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+
+management:
+  health:
+    kafka:
+      enabled: false
+
+order:
+  update-pool:
+    enabled: false
+  kafka:
+    registry: memory
+    registry-url: http://127.0.0.1:9/apis/registry/v2

@@ -16,6 +16,9 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
 import java.sql.SQLException
 import java.sql.Timestamp
 import java.util.UUID
@@ -24,8 +27,18 @@ import java.util.UUID
 class JpaOrderUpdateQueue(
     private val jdbc: JdbcTemplate,
     private val json: ObjectMapper,
+    transactionManager: PlatformTransactionManager,
 ) : OrderUpdateQueue {
 
+    private val inserts = TransactionTemplate(transactionManager).apply {
+        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+    }
+
+    /**
+     * A chave duplicada no PostgreSQL aborta a transação em que o insert
+     * rodou. `REQUIRES_NEW` grava e confirma fora da transação de quem
+     * chama: o rollback do chamador não desfaz a linha, e ele segue.
+     */
     override fun enqueue(event: UpdateEvent): Boolean {
         val result = event.command.enrichment
         val payload = if (result.outcome == EnrichmentOutcome.FAILURE) {
@@ -33,22 +46,22 @@ class JpaOrderUpdateQueue(
         } else {
             json.writeValueAsString(result)
         }
-        try {
-            val inserted = jdbc.update(
-                INSERT,
-                event.command.resultId,
-                event.command.orderId,
-                result.task.name,
-                result.outcome.name,
-                result.failureCode,
-                event.attempt,
-                Timestamp.from(event.occurredAt),
-                payload,
-            )
-            return inserted == 1
+        return try {
+            inserts.execute<Boolean> {
+                jdbc.update(
+                    INSERT,
+                    event.command.resultId,
+                    event.command.orderId,
+                    result.task.name,
+                    result.outcome.name,
+                    result.failureCode,
+                    event.attempt,
+                    Timestamp.from(event.occurredAt),
+                    payload,
+                ) == 1
+            } ?: false
         } catch (duplicate: DataIntegrityViolationException) {
-            if (uniqueViolation(duplicate)) return false
-            throw duplicate
+            if (uniqueViolation(duplicate)) false else throw duplicate
         }
     }
 
@@ -160,13 +173,8 @@ class JpaOrderUpdateQueue(
                 field = mapped.joinToString(".") { it.fieldName ?: it.index.toString() }
             } else if (field == null) {
                 val text = current.message.orEmpty().replace(QUOTED, "")
-                val chain = CHAIN.findAll(current.message.orEmpty()).map { it.groupValues[1] }.toList()
-                field = if (chain.isNotEmpty()) {
-                    chain.joinToString(".")
-                } else {
-                    PARAMETER.findAll(text).lastOrNull()?.groupValues?.get(1)
-                        ?: ENUM_CONSTANT.find(text)?.groupValues?.get(1)
-                }
+                field = PARAMETER.findAll(text).lastOrNull()?.groupValues?.get(1)
+                    ?: ENUM_CONSTANT.find(text)?.groupValues?.get(1)
             }
             current = current.cause
         }
@@ -197,7 +205,6 @@ class JpaOrderUpdateQueue(
         val QUOTED = Regex(""""[^"]*"|'[^']*'""")
         val PARAMETER = Regex("""parameter (\w+)""")
         val ENUM_CONSTANT = Regex("""No enum constant (?:\w+\.)+(\w+)""")
-        val CHAIN = Regex("""\["(\w+)"\]""")
         const val INSERT = """
             INSERT INTO order_update_event (
                 result_id, order_id, step_type, outcome, failure_reason, attempt,

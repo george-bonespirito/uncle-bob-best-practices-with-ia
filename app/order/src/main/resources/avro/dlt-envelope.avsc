@@ -1,0 +1,14 @@
+{
+  "type": "record",
+  "name": "DltEnvelope",
+  "namespace": "com.bonespirito.order.dlt",
+  "fields": [
+    {"name": "orderId", "type": "string"},
+    {"name": "resultId", "type": "string"},
+    {"name": "topicOriginal", "type": "string"},
+    {"name": "payloadOriginal", "type": "bytes"},
+    {"name": "failureReason", "type": "string"},
+    {"name": "failedAt", "type": "long"},
+    {"name": "attempt", "type": "int"}
+  ]
+}
