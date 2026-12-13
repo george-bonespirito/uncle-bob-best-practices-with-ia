@@ -8,6 +8,9 @@ apply(plugin = "com.google.cloud.tools.jib")
 
 dependencies {
     "implementation"("org.springframework.boot:spring-boot-starter-data-jpa")
+    "implementation"("org.springframework.kafka:spring-kafka")
+    "implementation"("org.apache.avro:avro:1.11.4")
+    "implementation"("com.fasterxml.jackson.module:jackson-module-kotlin")
     // Actuator expõe /actuator/health (fatia 1: health check do ms-order).
     "implementation"("org.springframework.boot:spring-boot-starter-actuator")
     "implementation"(libs.flyway.core)
@@ -24,6 +27,7 @@ dependencies {
     // LauncherSessionListener (JUnit Platform) para subir/derrubar o Postgres embutido
     // uma vez por JVM — o listener compila contra ele; em runtime já vem no testRuntimeOnly.
     "testImplementation"("org.junit.platform:junit-platform-launcher")
+    "testImplementation"("org.springframework.kafka:spring-kafka-test")
 }
 
 // A zonky embedded-postgres usa commons-compress 1.28, que precisa de commons-lang3 ≥ 3.18

@@ -43,6 +43,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.dao.TransientDataAccessResourceException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionOperations
 import java.math.BigDecimal
 import java.sql.Timestamp
@@ -79,6 +80,9 @@ class OrderUpdateEventTest {
 
     @Autowired
     private lateinit var transactions: TransactionOperations
+
+    @Autowired
+    private lateinit var transactionManager: PlatformTransactionManager
 
     @Autowired
     private lateinit var jdbc: JdbcTemplate
@@ -524,11 +528,70 @@ class OrderUpdateEventTest {
     }
 
     @Test
+    fun `json sem products e prices ainda aplica o cliente`() {
+        val order = orders.save(pedido(PROCESSING))
+        val resultId = UUID.randomUUID()
+        gravarLinha(
+            order.id,
+            resultId,
+            quando,
+            "CUSTOMER",
+            """
+            {"task":"CUSTOMER","outcome":"SUCCESS","customer":{
+            "legalName":"Ada","document":"12345678901","defaultDeliveryAddressId":"$endereco"}}
+            """.trimIndent().replace("\n", ""),
+        )
+
+        pool.consumeUntilEmpty()
+
+        val linha = queue.find(resultId)!!
+        assertThat(linha.status).isEqualTo(DONE)
+        assertThat(orders.findById(order.id)!!.customerSnapshot?.legalName).isEqualTo("Ada")
+    }
+
+    @Test
+    fun `resultId repetido na mesma transacao deixa uma linha`() {
+        val order = orders.save(pedido(PROCESSING))
+        val event = evento(order.id, UUID.randomUUID(), cliente())
+
+        transactions.executeWithoutResult {
+            assertThat(queue.enqueue(event)).isTrue()
+            assertThat(queue.enqueue(event)).isFalse()
+            val total = jdbc.queryForObject(
+                "select count(*) from order_update_event where result_id = ?",
+                Int::class.java,
+                event.command.resultId,
+            )
+            assertThat(total).isEqualTo(1)
+        }
+
+        assertThat(queue.find(event.command.resultId)!!.status).isEqualTo(
+            com.bonespirito.order.application.port.UpdateLineStatus.PENDING,
+        )
+        pool.consumeUntilEmpty()
+    }
+
+    @Test
+    fun `motivo nao repete texto json entre colchetes`() {
+        val order = orders.save(pedido(PROCESSING))
+        val resultId = UUID.randomUUID()
+        val documento = "12345678909"
+        gravarLinha(order.id, resultId, quando, "CUSTOMER", "\"[\\\"$documento\\\"]\"")
+
+        pool.consumeUntilEmpty()
+
+        val linha = queue.find(resultId)!!
+        assertThat(linha.status).isEqualTo(FAILED)
+        assertThat(linha.failureDetail).doesNotContain(documento)
+        assertThat(linha.failureDetail).contains("payload")
+    }
+
+    @Test
     fun `erro de banco na leitura nao marca a linha como ilegivel`() {
         val order = orders.save(pedido(PROCESSING))
         val resultId = UUID.randomUUID()
         queue.enqueue(evento(order.id, resultId, cliente()))
-        val fila = JpaOrderUpdateQueue(JdbcLeituraIndisponivel(jdbc.dataSource!!), json)
+        val fila = JpaOrderUpdateQueue(JdbcLeituraIndisponivel(jdbc.dataSource!!), json, transactionManager)
 
         assertThatThrownBy {
             transactions.executeWithoutResult { fila.claim() }
