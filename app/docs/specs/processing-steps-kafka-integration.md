@@ -44,6 +44,11 @@ Ver diagrama de sequência do fluxo compensatório em `app/docs/specs/order-proc
 ## Resilience
 
 - **Timeout/retry do worker-polling (task do Conductor):** 3 tentativas, backoff exponencial (1s / 5s / 15s). Esgotadas as tentativas, a task é marcada como falha permanente — dispara compensação se a Processing Step for hard-blocking (ADR raiz 0002).
+- **Cadastro ausente na Data Enrichment não passa pelo retry e não compensa:** o worker publica o `FAILURE` com o código fixo e reporta a task como erro terminal, e o Order espera em `AWAITING_MASTER_DATA` ([ADR order/0011](../../order/docs/adr/0011-async-only-enrichment-await-master-data.md) e [ADR order/0022](../../order/docs/adr/0022-no-item-fulfilled-rule-and-enrichment-gate.md), seção 3).
+- **Data Enrichment: publicar antes de reportar, e o portão.**
+  - Os 3 workers publicam no Kafka antes de reportar a task ao Conductor, em todo desfecho.
+  - O workflow só passa da Data Enrichment depois que o MS Order completa o portão `enrichment-applied`, com o resultado já aplicado ([ADR order/0022](../../order/docs/adr/0022-no-item-fulfilled-rule-and-enrichment-gate.md), seção 2).
+  - Nas outras etapas, a ordem é decidida com as fatias delas.
 - **Idempotência de aplicação ao Order:** `resultId` é a chave — a gravação na `order_update_event` descarta silenciosamente uma mensagem com `resultId` que já está lá, sem erro e sem DLT ([ADR order/0021](../../order/docs/adr/0021-applying-data-enrichment-results.md), revisão de 2026-12-05).
 - **Compensação parcial:** `release-stock-reservation` aceita uma lista de itens, e a Hold Conversion recebe valor — as duas operam sobre parte do efeito colateral, não só sobre o todo. Necessário porque um item pode sair do pedido na reverificação de Product Status da Invoice Generation, depois de crédito e estoque comprometidos ([ADR order/0018](../../order/docs/adr/0018-order-shrinkage-at-invoice.md)).
 - **Idempotência de compensação:** `creditHoldId`/`stockReservationId` são as chaves — a ação compensatória (`release-credit-hold`, `release-stock-reservation`) recebe o ID da reserva/hold a liberar; liberar um ID já liberado é no-op no MS dono (Contabil/Stock), não erro. Resolve a lacuna de idempotência apontada como risco no PRD.
