@@ -24,8 +24,11 @@
 #
 # Só publica push em main: imagem de branch WIP poluiria o GHCR sem consumidor.
 #
-# Memória do check: mesmas flags e o mesmo limit de 3Gi do .woodpecker/check.yaml.
-# O #12 levou oom kill (exit 137) no default de 2Gi. Sem teto de Metaspace.
+# Memória do check: mesmas flags do .woodpecker/check.yaml, mas limit 4Gi.
+# O check.yaml segue em 3Gi. Requests continuam 2560Mi. O #147 (60528ec)
+# morreu com exit 137 no limite de 3Gi durante :order:test; o #137 passou.
+# O log do #147 não prova OOM. O #12 levou oom kill (exit 137) no default
+# de 2Gi. Sem teto de Metaspace.
 when:
   # manual: permite republicar pelo botão "Run pipeline" do Woodpecker.
   - event: [push, manual]
@@ -41,7 +44,7 @@ steps:
           requests:
             memory: 2560Mi
           limits:
-            memory: 3Gi
+            memory: 4Gi
     commands:
       - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
 
