@@ -4,10 +4,15 @@
 # uma imagem oficial do Gradle nem do pod do OpenBot.
 #
 #   check             ./gradlew check, na uncle-bob-dev (detekt + testes + JaCoCo
-#                     LINE>=80% BRANCH>=70% + ArchUnit, H2 in-memory)
+#                     LINE>=80% BRANCH>=70% + ArchUnit, H2 in-memory). Sem o
+#                     Kafka embutido (issue #50).
+#   kafka-test        :order:kafkaTest, na uncle-bob-dev. Outro step, outro
+#                     processo, sem Postgres. O script confere que o check não
+#                     inclui o kafkaTest.
 #   integration-test  :order:integrationTest, na uncle-bob-qa (PostgreSQL 18.7
 #                     embutido, como o PR #9). O script confere antes que o
-#                     `check` não inclui o integrationTest.
+#                     `check` não inclui o integrationTest. O Kafka embutido
+#                     não entra nesta JVM.
 #
 # Cada step imprime no log onde rodou (uid, sistema, GRADLE_USER_HOME, psql, e a
 # referência da imagem, que vem da mesma âncora do campo `image`) e os totais de
@@ -88,6 +93,21 @@ steps:
             memory: 3Gi
     commands:
       - bash .woodpecker/scripts/gradle-in-image.sh check
+
+  - name: kafka-test
+    image: *dev_image
+    pull: true
+    environment:
+      STEP_IMAGE: *dev_image
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
+    commands:
+      - bash .woodpecker/scripts/gradle-in-image.sh kafka
 
   - name: integration-test
     image: *qa_image

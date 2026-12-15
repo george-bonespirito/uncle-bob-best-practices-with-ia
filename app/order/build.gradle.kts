@@ -1,3 +1,5 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+
 // Toda a convenção (toolchain, guardrails, thresholds) vem do build raiz.
 // Este arquivo existe pro que for específico do MS Order.
 
@@ -69,10 +71,11 @@ configure<com.google.cloud.tools.jib.gradle.JibExtension> {
 }
 
 // O `check` continua em H2: a task `test` não roda os testes marcados `integration`
-// (o PostgresVersionTest só vale quando há um Postgres embutido subido).
+// (o PostgresVersionTest só vale quando há um Postgres embutido subido) nem os
+// marcados `kafka` (Kafka embutido, task `kafkaTest`, issue #50).
 tasks.named<Test>("test") {
     useJUnitPlatform {
-        excludeTags("integration")
+        excludeTags("integration", "kafka")
     }
 }
 
@@ -95,6 +98,12 @@ val integrationTest = tasks.register<Test>("integrationTest") {
 
     shouldRunAfter(tasks.named("test"))
 
+    // A suíte inteira roda aqui, menos o Kafka embutido: os dois no mesmo
+    // processo passariam do que a issue #50 separou.
+    useJUnitPlatform {
+        excludeTags("kafka")
+    }
+
     systemProperty("spring.profiles.active", "integration")
     systemProperty("integration.postgres.enabled", "true")
     // O junit-platform.properties tira @integration do check (H2). Aqui o cenário roda.
@@ -106,4 +115,28 @@ val integrationTest = tasks.register<Test>("integrationTest") {
         .orElse(providers.gradleProperty("embedded.postgres.dir"))
         .orElse(layout.buildDirectory.dir("embedded-pg").get().asFile.absolutePath)
         .get())
+}
+
+// Kafka embutido (as duas classes @Tag("kafka")). Fora do `check` e fora do
+// `integrationTest`: cada um abre o próprio processo, e este não liga o Postgres.
+// O exec do JaCoCo fica em arquivo próprio para não apagar o do `test`.
+val kafkaTest = tasks.register<Test>("kafkaTest") {
+    description = "Sobe o Kafka embutido das classes @Tag kafka, sem Postgres"
+    group = "verification"
+
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+
+    useJUnitPlatform {
+        includeTags("kafka")
+        // A suite do Cucumber não tem a tag e, mesmo assim, o engine dela
+        // falha com NoTestsDiscoveredException em vez de ficar de fora.
+        excludeEngines("junit-platform-suite", "cucumber")
+    }
+
+    extensions.configure<JacocoTaskExtension> {
+        destinationFile = layout.buildDirectory.file("jacoco/kafkaTest.exec").get().asFile
+    }
+
+    shouldRunAfter(tasks.named("test"))
 }
