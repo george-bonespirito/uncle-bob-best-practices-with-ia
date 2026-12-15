@@ -48,8 +48,9 @@
 #
 # Memória dos steps de build (build-images-pr, build-dev, build-qa):
 # pedido 2560Mi, limite 4Gi. O pedido não muda: o agendador reserva o
-# mesmo 2560Mi; o 1Gi a mais é teto de cgroup em runtime. O check e o
-# publish continuam em 3Gi. O revert 49a97ee desfez o 4f0aac3
+# mesmo 2560Mi; o 1Gi a mais é teto de cgroup em runtime. O check do
+# pull request (check.yaml) segue em 3Gi. O check do publish vai a 4Gi.
+# O revert 49a97ee desfez o 4f0aac3
 # (teto de 4Gi naquele commit). Não é o teto deste arquivo.
 # Não li o cluster. O check --offline depois da publicação fica no workflow prove.
 
