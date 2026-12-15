@@ -1,3 +1,23 @@
 spring:
   application:
     name: ms-customers
+  datasource:
+    url: ${CUSTOMERS_DB_URL:jdbc:postgresql://localhost:5432/ms_customers}
+    username: ${CUSTOMERS_DB_USER:customers}
+    password: ${CUSTOMERS_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+customers:
+  worker:
+    enabled: false
+  conductor:
+    base-url: ${CUSTOMERS_CONDUCTOR_URL:http://127.0.0.1:8080/api}
+  kafka:
+    bootstrap: ${CUSTOMERS_KAFKA_BOOTSTRAP:localhost:9092}
+  registry:
+    base-url: ${CUSTOMERS_REGISTRY_URL:http://127.0.0.1:8081/apis/registry/v2}

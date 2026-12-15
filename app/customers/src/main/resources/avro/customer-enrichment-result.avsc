@@ -1,0 +1,30 @@
+{
+  "type": "record",
+  "name": "CustomerEnrichmentResult",
+  "namespace": "com.bonespirito.customers.result",
+  "fields": [
+    {"name": "orderId", "type": "string"},
+    {"name": "resultId", "type": "string"},
+    {"name": "workflowTaskId", "type": "string"},
+    {"name": "attempt", "type": "int"},
+    {"name": "outcome", "type": "string"},
+    {"name": "occurredAt", "type": "long"},
+    {"name": "failureReason", "type": ["null", "string"], "default": null},
+    {
+      "name": "payload",
+      "type": [
+        "null",
+        {
+          "type": "record",
+          "name": "CustomerSnapshot",
+          "fields": [
+            {"name": "legalName", "type": "string"},
+            {"name": "document", "type": "string"},
+            {"name": "defaultDeliveryAddressId", "type": "string"}
+          ]
+        }
+      ],
+      "default": null
+    }
+  ]
+}

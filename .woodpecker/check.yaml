@@ -9,10 +9,10 @@
 #   kafka-test        :order:kafkaTest, na uncle-bob-dev. Outro step, outro
 #                     processo, sem Postgres. O script confere que o check não
 #                     inclui o kafkaTest.
-#   integration-test  :order:integrationTest, na uncle-bob-qa (PostgreSQL 18.7
-#                     embutido, como o PR #9). O script confere antes que o
-#                     `check` não inclui o integrationTest. O Kafka embutido
-#                     não entra nesta JVM.
+#   integration-test  :order:integrationTest e :customers:integrationTest, na
+#                     uncle-bob-qa (PostgreSQL 18.7 embutido, como o PR #9).
+#                     O script confere antes que o `check` não inclui o
+#                     integrationTest. O Kafka embutido não entra nesta JVM.
 #
 # Cada step imprime no log onde rodou (uid, sistema, GRADLE_USER_HOME, psql, e a
 # referência da imagem, que vem da mesma âncora do campo `image`) e os totais de

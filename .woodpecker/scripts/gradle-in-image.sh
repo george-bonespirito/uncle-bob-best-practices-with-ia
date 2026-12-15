@@ -8,7 +8,8 @@
 #   kafka        confere que o check NÃO inclui kafkaTest e roda
 #                :order:kafkaTest (Kafka embutido, sem Postgres), na uncle-bob-dev
 #   integration  confere que o check NÃO inclui integrationTest e roda
-#                :order:integrationTest (PostgreSQL embutido), na uncle-bob-qa
+#                :order:integrationTest e :customers:integrationTest
+#                (PostgreSQL embutido), na uncle-bob-qa
 #
 # Fica em arquivo, fora do YAML, porque o Woodpecker troca a sintaxe
 # cifrão-e-chaves antes de rodar o step e este script usa essa sintaxe de shell.
@@ -149,10 +150,10 @@ case "$modo" in
       exit 1
     fi
     echo
-    echo "== ./gradlew :order:integrationTest =="
-    ./gradlew :order:integrationTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo "== ./gradlew :order:integrationTest :customers:integrationTest =="
+    ./gradlew :order:integrationTest :customers:integrationTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
     echo
-    echo "== Totais do integrationTest (app/order/build/test-results/integrationTest) =="
+    echo "== Totais do integrationTest (app/*/build/test-results/integrationTest) =="
     totais '*/build/test-results/integrationTest/*'
 
     versao="$(printf '%s\n' "${xmls[@]}" | grep 'PostgresVersionTest' || true)"
