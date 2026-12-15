@@ -2,7 +2,9 @@
 # Roda o Gradle do app DENTRO da imagem do step e imprime, no log do Woodpecker,
 # a prova de onde rodou e do que rodou (ADR docs/adr/0006, revisão de 2026-12-03).
 #
-#   check        ./gradlew check, na imagem uncle-bob-dev
+#   check        ./gradlew check, na imagem uncle-bob-dev. Falha se o XML de
+#                ResultConsumerEmbeddedTest ou ResultConsumerLostOffsetTest
+#                aparecer na suíte test (Kafka embutido ficou no kafkaTest).
 #   kafka        confere que o check NÃO inclui kafkaTest e roda
 #                :order:kafkaTest (Kafka embutido, sem Postgres), na uncle-bob-dev
 #   integration  confere que o check NÃO inclui integrationTest e roda
@@ -79,6 +81,16 @@ case "$modo" in
     echo
     echo "== Totais do check (app/*/build/test-results/test) =="
     totais '*/build/test-results/test/*'
+    kafka_xml=""
+    if [ "${#xmls[@]}" -gt 0 ]; then
+      kafka_xml="$(printf '%s\n' "${xmls[@]}" | grep -E 'ResultConsumerEmbeddedTest|ResultConsumerLostOffsetTest' || true)"
+    fi
+    if [ -n "$kafka_xml" ]; then
+      echo "XML de classe de Kafka embutido no check:"
+      printf '%s\n' "$kafka_xml"
+      echo "RESULTADO: FALHA - check rodou classe de Kafka embutido (gradle saiu com $rc)"
+      exit 1
+    fi
     if [ "$rc" -eq 0 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
       echo "RESULTADO: OK - check ($onde): testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados, downloads=$(baixados)"
       exit 0
