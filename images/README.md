@@ -14,8 +14,9 @@ Toolchain: JDK 21 (Temurin), wrapper do Gradle 8.10.2 já baixado, dependências
 dos 6 módulos resolvidas num `GRADLE_USER_HOME` (`/opt/gradle-home`) fora de
 qualquer `VOLUME`, `git`, usuário não-root (uid 1000), sem Docker.
 
-Contrato: no commit em que a imagem foi construída, `cd app && ./gradlew check
---offline` passa dentro dela.
+Contrato: no commit em que a imagem foi construída, dentro dela passam
+`cd app && ./gradlew check --offline` e `cd app && ./gradlew :order:kafkaTest
+--offline`.
 
 ## `qa`
 

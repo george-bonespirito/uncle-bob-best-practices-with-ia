@@ -2,7 +2,11 @@
 # Roda o Gradle do app DENTRO da imagem do step e imprime, no log do Woodpecker,
 # a prova de onde rodou e do que rodou (ADR docs/adr/0006, revisão de 2026-12-03).
 #
-#   check        ./gradlew check, na imagem uncle-bob-dev
+#   check        ./gradlew check, na imagem uncle-bob-dev. Falha se o XML de
+#                ResultConsumerEmbeddedTest ou ResultConsumerLostOffsetTest
+#                aparecer na suíte test (Kafka embutido ficou no kafkaTest).
+#   kafka        confere que o check NÃO inclui kafkaTest e roda
+#                :order:kafkaTest (Kafka embutido, sem Postgres), na uncle-bob-dev
 #   integration  confere que o check NÃO inclui integrationTest e roda
 #                :order:integrationTest (PostgreSQL embutido), na uncle-bob-qa
 #
@@ -19,7 +23,7 @@
 # gradle/ci-memory.init.gradle.kts (um fork de teste só).
 set -euo pipefail
 
-modo="${1:?uso: gradle-in-image.sh check|integration}"
+modo="${1:?uso: gradle-in-image.sh check|kafka|integration}"
 
 echo "== Onde este step roda =="
 echo "usuario:          $(id -un) (uid $(id -u))"
@@ -77,11 +81,57 @@ case "$modo" in
     echo
     echo "== Totais do check (app/*/build/test-results/test) =="
     totais '*/build/test-results/test/*'
+    kafka_xml=""
+    if [ "${#xmls[@]}" -gt 0 ]; then
+      kafka_xml="$(printf '%s\n' "${xmls[@]}" | grep -E 'ResultConsumerEmbeddedTest|ResultConsumerLostOffsetTest' || true)"
+    fi
+    if [ -n "$kafka_xml" ]; then
+      echo "XML de classe de Kafka embutido no check:"
+      printf '%s\n' "$kafka_xml"
+      echo "RESULTADO: FALHA - check rodou classe de Kafka embutido (gradle saiu com $rc)"
+      exit 1
+    fi
     if [ "$rc" -eq 0 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
       echo "RESULTADO: OK - check ($onde): testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados, downloads=$(baixados)"
       exit 0
     fi
     echo "RESULTADO: FALHA - check (gradle saiu com $rc, testes=$t_tests falhas=$t_falhas erros=$t_erros)"
+    exit 1
+    ;;
+
+  kafka)
+    echo "== O check inclui kafkaTest? (precisa ser 0) =="
+    if ! saida="$(./gradlew check --dry-run "${args[@]}" 2>&1)"; then
+      printf '%s\n' "$saida" | tail -n 20
+      echo "RESULTADO: FALHA - o dry-run do check não rodou"
+      exit 1
+    fi
+    n="$(printf '%s\n' "$saida" | grep -c kafkaTest || true)"
+    echo "./gradlew check --dry-run | grep -c kafkaTest = $n"
+    if [ "$n" != "0" ]; then
+      echo "RESULTADO: FALHA - kafkaTest apareceu no check ($n linhas)"
+      exit 1
+    fi
+    echo
+    echo "== ./gradlew :order:kafkaTest =="
+    ./gradlew :order:kafkaTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo
+    echo "== Totais do kafkaTest (app/order/build/test-results/kafkaTest) =="
+    totais '*/build/test-results/kafkaTest/*'
+    emb="$(printf '%s\n' "${xmls[@]}" | grep -E 'ResultConsumerEmbeddedTest|ResultConsumerLostOffsetTest' || true)"
+    pg="$(printf '%s\n' "${xmls[@]}" | grep 'PostgresVersionTest' || true)"
+    if [ -n "$pg" ]; then
+      echo "RESULTADO: FALHA - PostgresVersionTest rodou no kafkaTest"
+      exit 1
+    fi
+    classes="$(printf '%s\n' "$emb" | grep -c . || true)"
+    echo "classes de Kafka embutido com XML: $classes (esperado 2)"
+    echo "postgres sobrando: $(pgrep -u "$(id -u)" -x postgres | wc -l) processo(s) (esperado 0)"
+    if [ "$rc" -eq 0 ] && [ "$classes" -eq 2 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
+      echo "RESULTADO: OK - kafkaTest sem Postgres ($onde): testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados, downloads=$(baixados)"
+      exit 0
+    fi
+    echo "RESULTADO: FALHA - kafkaTest (gradle saiu com $rc, classes=$classes, testes=$t_tests falhas=$t_falhas erros=$t_erros)"
     exit 1
     ;;
 
@@ -133,7 +183,7 @@ case "$modo" in
     ;;
 
   *)
-    echo "modo desconhecido: $modo (use check ou integration)" >&2
+    echo "modo desconhecido: $modo (use check, kafka ou integration)" >&2
     exit 2
     ;;
 esac

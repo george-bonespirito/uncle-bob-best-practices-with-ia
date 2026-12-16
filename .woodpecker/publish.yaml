@@ -27,8 +27,10 @@
 # Memória do check: mesmas flags do .woodpecker/check.yaml, mas limit 4Gi.
 # O check.yaml segue em 3Gi. Requests continuam 2560Mi. O #147 (60528ec)
 # morreu com exit 137 no limite de 3Gi durante :order:test; o #137 passou.
-# O log do #147 não prova OOM. O #12 levou oom kill (exit 137) no default
-# de 2Gi. Sem teto de Metaspace.
+# O Woodpecker registrou oom kill no #147. O #12 levou oom kill (exit 137)
+# no default de 2Gi. Sem teto de Metaspace.
+# O kafka-test (issue #50) é outro step, outro processo, sem Postgres,
+# com limit de 3Gi.
 when:
   # manual: permite republicar pelo botão "Run pipeline" do Woodpecker.
   - event: [push, manual]
@@ -47,6 +49,21 @@ steps:
             memory: 4Gi
     commands:
       - ./gradlew check --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+
+  # Kafka embutido fora do check (issue #50). Limit 3Gi, outro processo.
+  # Não liga o Postgres: isso fica no integrationTest, na imagem qa.
+  - name: kafka-test
+    image: gradle:8.10-jdk21
+    directory: app
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            memory: 2560Mi
+          limits:
+            memory: 3Gi
+    commands:
+      - ./gradlew :order:kafkaTest --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
 
   - name: publish-image
     image: gradle:8.10-jdk21

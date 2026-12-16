@@ -56,7 +56,11 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
-        finalizedBy(tasks.named("jacocoTestReport"))
+        // kafkaTest fica fora do check (issue #50). O relatório puxa a task `test`;
+        // se esta task o finalizasse, o Gradle rodaria a suíte inteira de novo.
+        if (name != "kafkaTest") {
+            finalizedBy(tasks.named("jacocoTestReport"))
+        }
     }
 
     extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
