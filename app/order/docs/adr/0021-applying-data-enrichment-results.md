@@ -157,3 +157,17 @@ As duas ADRs já contradiziam a ADR raiz 0008 e o `app/order/CONTEXT.md` (verbet
 "O que fica em aberto" pergunta quem decide "nenhum item atendido → `CANCELLED`". O caminho já está decidido na [ADR 0018](0018-order-shrinkage-at-invoice.md), seção "Pedido inteiro sem itens": quando todos os itens caem na Product Enrichment, o Order vai **direto** a `CANCELLED`, sem `COMPENSATING`, porque crédito e estoque ainda não existem.
 
 Em aberto fica só **onde a regra mora**: no MS Order ou na definição do workflow. O prazo continua o mesmo, antes do DE-7.
+
+---
+
+## Revisão — 2026-12-15: onde mora a regra do `CANCELLED`
+
+Fecha o "O que fica em aberto". A decisão está na [ADR 0022](0022-no-item-fulfilled-rule-and-enrichment-gate.md):
+
+- **A regra mora no MS Order, em Kotlin puro.** Quando aplicar um resultado deixa o Order em `PROCESSING`, com o `SUCCESS` da Product Enrichment já aplicado e nenhum item `FULFILLED`, o Order vai direto a `CANCELLED`. Enquanto espera em `AWAITING_MASTER_DATA`, o Order não é cancelado: a espera da [ADR 0011](0011-async-only-enrichment-await-master-data.md) não muda, e a regra só se aplica quando ela termina.
+- **O workflow não conhece a regra.** Ele espera o MS Order num portão, a task `WAIT` `enrichment-applied`, e segue ou termina pelo output `cancelled`.
+
+O corpo acima não muda. Duas consequências tocam esta ADR:
+
+- **Seção 4, terceiro item.** "Resultado de enriquecimento não muda Order fora de `PROCESSING` e `AWAITING_MASTER_DATA`" já cobre o Order que esta regra leva a `CANCELLED`. A Cancellation humana era um exemplo, não a lista toda.
+- **Seção 3, "Precisão sobre a 0011".** A ADR 0022, seção 3, acrescenta um detalhe do Conductor: uma task do fork que ainda rodava quando outra falhou é cancelada e roda de novo no retry. Continua inofensivo pela seção 4.
