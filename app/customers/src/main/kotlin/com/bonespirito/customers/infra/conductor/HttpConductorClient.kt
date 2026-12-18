@@ -71,6 +71,7 @@ class HttpConductorClient(
     }
 
     companion object {
+        /** Fila estável. O KEDA mede `taskType=customer-enrichment`. Não mude o nome. */
         const val TASK_TYPE = "customer-enrichment"
         const val WORKER_ID = "ms-customers"
         private const val OK = 200

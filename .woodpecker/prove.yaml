@@ -61,8 +61,8 @@ steps:
         branch: main
 
   # Prova da qa com o MESMO comando que o PR roda (check --dry-run sem
-  # integrationTest, depois :order:integrationTest em PostgreSQL embutido). Sem
-  # isto, `main` da qa andaria sem nenhuma prova da própria qa.
+  # integrationTest, depois :order:integrationTest e :customers:integrationTest
+  # em PostgreSQL embutido). Sem isto, `main` da qa andaria sem a prova da qa.
   - name: prove-qa
     image: *qa_image
     environment:

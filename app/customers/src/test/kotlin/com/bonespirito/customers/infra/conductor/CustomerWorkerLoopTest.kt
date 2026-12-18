@@ -38,4 +38,33 @@ class CustomerWorkerLoopTest {
         assertThat(polls.get()).isGreaterThanOrEqualTo(1)
         assertThat(loop.isRunning).isFalse()
     }
+
+    @Test
+    fun `com o Conductor fora o laco continua e faz poll quando ele volta`() {
+        val polls = AtomicInteger()
+        val worker = CustomerEnrichmentWorker(
+            conductor = object : ConductorTasks {
+                override fun poll(): CustomerTask? {
+                    val n = polls.incrementAndGet()
+                    if (n < 3) {
+                        error("conductor fora")
+                    }
+                    return null
+                }
+
+                override fun report(task: CustomerTask, status: TaskReport) = Unit
+            },
+            catalog = CustomerCatalog { null },
+            publisher = ResultPublisher { },
+        )
+        val loop = CustomerWorkerLoop(worker, idleNanos = 1_000_000)
+        loop.start()
+        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (polls.get() < 3 && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(1_000_000)
+        }
+        loop.stop()
+        assertThat(polls.get()).isGreaterThanOrEqualTo(3)
+        assertThat(loop.isRunning).isFalse()
+    }
 }
