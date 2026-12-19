@@ -6,7 +6,6 @@ import com.bonespirito.customers.domain.Customer
 import com.bonespirito.customers.domain.DeliveryAddress
 import com.bonespirito.customers.domain.Document
 import com.bonespirito.customers.domain.InvalidDocumentException
-import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
 import java.util.UUID
 
@@ -14,10 +13,13 @@ import java.util.UUID
 class JpaCustomerCatalog(
     private val rows: CustomerRows,
 ) : CustomerCatalog {
+    @Suppress("TooGenericExceptionCaught")
     override fun find(customerId: UUID): Customer? {
+        // CannotCreateTransactionException não é DataAccessException: o pool
+        // falha ao abrir a transação quando o banco está fora.
         val row = try {
             rows.findById(customerId).orElse(null)
-        } catch (error: DataAccessException) {
+        } catch (error: Exception) {
             throw TechnicalFailure(error)
         } ?: return null
         return try {

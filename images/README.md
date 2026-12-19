@@ -15,7 +15,7 @@ dos 6 módulos resolvidas num `GRADLE_USER_HOME` (`/opt/gradle-home`) fora de
 qualquer `VOLUME`, `git`, usuário não-root (uid 1000), sem Docker.
 
 Contrato: no commit em que a imagem foi construída, dentro dela passam
-`cd app && ./gradlew check --offline` e `cd app && ./gradlew :order:kafkaTest
+`cd app && ./gradlew check --offline` e `cd app && ./gradlew :order:kafkaTest :customers:kafkaTest
 --offline`.
 
 ## `qa`

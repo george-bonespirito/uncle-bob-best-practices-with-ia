@@ -15,7 +15,9 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.ByteArraySerializer
 import org.apache.kafka.common.serialization.StringDeserializer
 import org.apache.kafka.common.serialization.StringSerializer
+import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -26,6 +28,7 @@ import java.time.Instant
 import java.util.Properties
 import java.util.UUID
 
+@Tag("kafka")
 @EmbeddedKafka(partitions = 1, topics = [KafkaResultPublisher.TOPIC])
 @SpringBootTest
 class KafkaResultPublisherTest {
@@ -38,7 +41,10 @@ class KafkaResultPublisherTest {
         val producer = KafkaProducer<String, ByteArray>(producerProps(broker.brokersAsString))
         try {
             KafkaResultPublisher(producer, codec).publish(success())
-            val bytes = read(broker.brokersAsString)
+            val record = read(broker.brokersAsString)
+            assertThat(record.key()).isEqualTo("22222222-2222-2222-2222-222222222222")
+            assertThat(record.key()).isNotEqualTo("11111111-1111-1111-1111-111111111111")
+            val bytes = record.value()
             assertThat(bytes[0]).isEqualTo(AvroWire.MAGIC)
             assertThat(AvroWire.globalId(bytes)).isEqualTo(SCHEMA_ID)
             val schema = Schema.Parser().parse(codec.schemaText())
@@ -63,7 +69,7 @@ class KafkaResultPublisherTest {
         defaultDeliveryAddressId = UUID.fromString("33333333-3333-3333-3333-333333333333"),
     )
 
-    private fun read(brokers: String): ByteArray {
+    private fun read(brokers: String): ConsumerRecord<String, ByteArray> {
         val consumer = KafkaConsumer<String, ByteArray>(consumerProps(brokers))
         consumer.subscribe(listOf(KafkaResultPublisher.TOPIC))
         val deadline = System.nanoTime() + Duration.ofSeconds(WAIT_SECONDS).toNanos()
@@ -71,7 +77,7 @@ class KafkaResultPublisherTest {
             while (System.nanoTime() < deadline) {
                 val records = consumer.poll(Duration.ofMillis(POLL_MS))
                 if (!records.isEmpty) {
-                    return records.iterator().next().value()
+                    return records.iterator().next()
                 }
             }
         } finally {

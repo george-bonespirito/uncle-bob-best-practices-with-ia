@@ -55,6 +55,30 @@ class CustomerEnrichmentWorkerTest {
     }
 
     @Test
+    fun `excecao crua do banco reporta FAILED e nao publica`() {
+        val worker = CustomerEnrichmentWorker(
+            conductor = conductor(task()),
+            catalog = CustomerCatalog { throw IllegalStateException("jdbc") },
+            publisher = ResultPublisher { events += "publish" },
+            clock = { whenDone },
+        )
+        worker.pollOnce()
+        assertThat(events).containsExactly("report:FAILED")
+    }
+
+    @Test
+    fun `excecao crua ao publicar reporta FAILED`() {
+        val worker = CustomerEnrichmentWorker(
+            conductor = conductor(task()),
+            catalog = CustomerCatalog { customer() },
+            publisher = ResultPublisher { throw IllegalStateException("registro") },
+            clock = { whenDone },
+        )
+        worker.pollOnce()
+        assertThat(events).containsExactly("report:FAILED")
+    }
+
+    @Test
     fun `poll vazio nao publica nem reporta`() {
         val worker = worker(task = null, customer = null, failPublish = false)
         assertThat(worker.pollOnce()).isFalse()

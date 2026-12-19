@@ -31,20 +31,22 @@ class CustomerEnrichmentWorker(
         conductor.report(task, reportOf(enrichment))
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun lookup(task: CustomerTask): CustomerEnrichment? =
         try {
             enrichCustomer(catalog.find(task.customerId))
-        } catch (error: TechnicalFailure) {
+        } catch (error: Exception) {
             onTechnical(error)
             conductor.report(task, TaskReport.FAILED)
             null
         }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun send(task: CustomerTask, result: PublishedResult): Boolean =
         try {
             publisher.publish(result)
             true
-        } catch (error: TechnicalFailure) {
+        } catch (error: Exception) {
             onTechnical(error)
             conductor.report(task, TaskReport.FAILED)
             false

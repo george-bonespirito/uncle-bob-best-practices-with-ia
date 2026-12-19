@@ -1,3 +1,5 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+
 // Banco próprio do Customers (cadastro lido pelo worker) e o produtor Avro.
 // Sem Jib: a imagem fica no DE-7d.
 
@@ -28,9 +30,11 @@ configurations["testRuntimeClasspath"].resolutionStrategy {
     }
 }
 
+// O `check` continua em H2: a task `test` não roda `integration` nem `kafka`
+// (Kafka embutido fica na task `kafkaTest`, issue #50).
 tasks.named<Test>("test") {
     useJUnitPlatform {
-        excludeTags("integration")
+        excludeTags("integration", "kafka")
     }
 }
 
@@ -40,6 +44,9 @@ val integrationTest = tasks.register<Test>("integrationTest") {
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
     shouldRunAfter(tasks.named("test"))
+    useJUnitPlatform {
+        excludeTags("kafka")
+    }
     systemProperty("spring.profiles.active", "integration")
     systemProperty("integration.postgres.enabled", "true")
     systemProperty("cucumber.filter.tags", "not @pending")
@@ -50,4 +57,22 @@ val integrationTest = tasks.register<Test>("integrationTest") {
             .orElse(layout.buildDirectory.dir("embedded-pg").get().asFile.absolutePath)
             .get(),
     )
+}
+
+// Kafka embutido (classes @Tag("kafka")). Fora do `check` e fora do
+// `integrationTest`. O exec do JaCoCo fica em arquivo próprio para não
+// apagar o do `test`.
+val kafkaTest = tasks.register<Test>("kafkaTest") {
+    description = "Sobe o Kafka embutido das classes @Tag kafka, sem Postgres"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform {
+        includeTags("kafka")
+        excludeEngines("junit-platform-suite", "cucumber")
+    }
+    extensions.configure<JacocoTaskExtension> {
+        destinationFile = layout.buildDirectory.file("jacoco/kafkaTest.exec").get().asFile
+    }
+    shouldRunAfter(tasks.named("test"))
 }
