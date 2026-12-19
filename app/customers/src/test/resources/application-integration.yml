@@ -1,0 +1,7 @@
+# Perfil da task integrationTest. O listener publica a URL antes do Spring subir.
+spring:
+  datasource:
+    url: "${integration.postgres.jdbcUrl}"
+    driver-class-name: org.postgresql.Driver
+    username: "${integration.postgres.username}"
+    password: "${integration.postgres.password}"

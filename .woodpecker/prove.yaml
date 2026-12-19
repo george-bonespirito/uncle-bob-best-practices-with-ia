@@ -54,15 +54,15 @@ steps:
     commands:
       - ./gradlew check --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
       # Kafka embutido em outro processo, no mesmo teto (issue #50). Sem isto
-      # a tag main andaria sem a prova do consumer.
-      - ./gradlew :order:kafkaTest --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+      # a tag main andaria sem a prova do consumer e do publisher do Customers.
+      - ./gradlew :order:kafkaTest :customers:kafkaTest --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
     when:
       - event: push
         branch: main
 
   # Prova da qa com o MESMO comando que o PR roda (check --dry-run sem
-  # integrationTest, depois :order:integrationTest em PostgreSQL embutido). Sem
-  # isto, `main` da qa andaria sem nenhuma prova da própria qa.
+  # integrationTest, depois :order:integrationTest e :customers:integrationTest
+  # em PostgreSQL embutido). Sem isto, `main` da qa andaria sem a prova da qa.
   - name: prove-qa
     image: *qa_image
     environment:

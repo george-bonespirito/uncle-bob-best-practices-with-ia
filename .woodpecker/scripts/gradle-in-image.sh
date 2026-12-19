@@ -3,12 +3,15 @@
 # a prova de onde rodou e do que rodou (ADR docs/adr/0006, revisão de 2026-12-03).
 #
 #   check        ./gradlew check, na imagem uncle-bob-dev. Falha se o XML de
-#                ResultConsumerEmbeddedTest ou ResultConsumerLostOffsetTest
-#                aparecer na suíte test (Kafka embutido ficou no kafkaTest).
+#                ResultConsumerEmbeddedTest, ResultConsumerLostOffsetTest ou
+#                KafkaResultPublisherTest aparecer na suíte test
+#                (Kafka embutido ficou no kafkaTest).
 #   kafka        confere que o check NÃO inclui kafkaTest e roda
-#                :order:kafkaTest (Kafka embutido, sem Postgres), na uncle-bob-dev
+#                :order:kafkaTest e :customers:kafkaTest
+#                (Kafka embutido, sem Postgres), na uncle-bob-dev
 #   integration  confere que o check NÃO inclui integrationTest e roda
-#                :order:integrationTest (PostgreSQL embutido), na uncle-bob-qa
+#                :order:integrationTest e :customers:integrationTest
+#                (PostgreSQL embutido), na uncle-bob-qa
 #
 # Fica em arquivo, fora do YAML, porque o Woodpecker troca a sintaxe
 # cifrão-e-chaves antes de rodar o step e este script usa essa sintaxe de shell.
@@ -74,6 +77,9 @@ baixados() {
   grep -c '^Download ' "$log" || true
 }
 
+# Classes do Kafka embutido. O XML delas no check ou no integrationTest falha o step.
+kafka_classes='ResultConsumerEmbeddedTest|ResultConsumerLostOffsetTest|KafkaResultPublisherTest'
+
 case "$modo" in
   check)
     echo "== ./gradlew check =="
@@ -83,7 +89,7 @@ case "$modo" in
     totais '*/build/test-results/test/*'
     kafka_xml=""
     if [ "${#xmls[@]}" -gt 0 ]; then
-      kafka_xml="$(printf '%s\n' "${xmls[@]}" | grep -E 'ResultConsumerEmbeddedTest|ResultConsumerLostOffsetTest' || true)"
+      kafka_xml="$(printf '%s\n' "${xmls[@]}" | grep -E "$kafka_classes" || true)"
     fi
     if [ -n "$kafka_xml" ]; then
       echo "XML de classe de Kafka embutido no check:"
@@ -113,21 +119,21 @@ case "$modo" in
       exit 1
     fi
     echo
-    echo "== ./gradlew :order:kafkaTest =="
-    ./gradlew :order:kafkaTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo "== ./gradlew :order:kafkaTest :customers:kafkaTest =="
+    ./gradlew :order:kafkaTest :customers:kafkaTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
     echo
-    echo "== Totais do kafkaTest (app/order/build/test-results/kafkaTest) =="
+    echo "== Totais do kafkaTest (app/*/build/test-results/kafkaTest) =="
     totais '*/build/test-results/kafkaTest/*'
-    emb="$(printf '%s\n' "${xmls[@]}" | grep -E 'ResultConsumerEmbeddedTest|ResultConsumerLostOffsetTest' || true)"
+    emb="$(printf '%s\n' "${xmls[@]}" | grep -E "$kafka_classes" || true)"
     pg="$(printf '%s\n' "${xmls[@]}" | grep 'PostgresVersionTest' || true)"
     if [ -n "$pg" ]; then
       echo "RESULTADO: FALHA - PostgresVersionTest rodou no kafkaTest"
       exit 1
     fi
     classes="$(printf '%s\n' "$emb" | grep -c . || true)"
-    echo "classes de Kafka embutido com XML: $classes (esperado 2)"
+    echo "classes de Kafka embutido com XML: $classes (esperado 3)"
     echo "postgres sobrando: $(pgrep -u "$(id -u)" -x postgres | wc -l) processo(s) (esperado 0)"
-    if [ "$rc" -eq 0 ] && [ "$classes" -eq 2 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
+    if [ "$rc" -eq 0 ] && [ "$classes" -eq 3 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
       echo "RESULTADO: OK - kafkaTest sem Postgres ($onde): testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados, downloads=$(baixados)"
       exit 0
     fi
@@ -149,11 +155,21 @@ case "$modo" in
       exit 1
     fi
     echo
-    echo "== ./gradlew :order:integrationTest =="
-    ./gradlew :order:integrationTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo "== ./gradlew :order:integrationTest :customers:integrationTest =="
+    ./gradlew :order:integrationTest :customers:integrationTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
     echo
-    echo "== Totais do integrationTest (app/order/build/test-results/integrationTest) =="
+    echo "== Totais do integrationTest (app/*/build/test-results/integrationTest) =="
     totais '*/build/test-results/integrationTest/*'
+    kafka_xml=""
+    if [ "${#xmls[@]}" -gt 0 ]; then
+      kafka_xml="$(printf '%s\n' "${xmls[@]}" | grep -E "$kafka_classes" || true)"
+    fi
+    if [ -n "$kafka_xml" ]; then
+      echo "XML de classe de Kafka embutido no integrationTest:"
+      printf '%s\n' "$kafka_xml"
+      echo "RESULTADO: FALHA - integrationTest rodou classe de Kafka embutido"
+      exit 1
+    fi
 
     versao="$(printf '%s\n' "${xmls[@]}" | grep 'PostgresVersionTest' || true)"
     pg_ok=0
