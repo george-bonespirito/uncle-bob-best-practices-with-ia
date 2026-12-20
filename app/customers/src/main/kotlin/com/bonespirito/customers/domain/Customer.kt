@@ -58,5 +58,11 @@ class Customer private constructor(
             require(name.isNotBlank()) { "name ausente" }
             return Customer(CustomerId(), name, document, firstAddress)
         }
+
+        /** Reconstrói um Customer já gravado. Não emite id novo. */
+        fun load(id: UUID, name: String, document: Document, defaultAddress: DeliveryAddress): Customer {
+            require(name.isNotBlank()) { "name ausente" }
+            return Customer(CustomerId(id), name, document, defaultAddress)
+        }
     }
 }
