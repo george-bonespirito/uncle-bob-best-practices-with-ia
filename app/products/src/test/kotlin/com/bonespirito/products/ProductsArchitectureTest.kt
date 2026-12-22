@@ -24,4 +24,40 @@ class ProductsArchitectureTest {
             .allowEmptyShould(true)
             .check(classes)
     }
+
+    @Test
+    fun `products nao depende de order`() {
+        noClasses()
+            .that().resideInAPackage("com.bonespirito.products..")
+            .should().dependOnClassesThat().resideInAPackage("com.bonespirito.order..")
+            .because("issue #54: products não depende de order em produção")
+            .check(classes)
+    }
+
+    @Test
+    fun `application nao depende de infra`() {
+        noClasses()
+            .that().resideInAPackage("..application..")
+            .should().dependOnClassesThat().resideInAPackage("..infra..")
+            .because("ADR 0009: application declara o port, infra implementa o adapter")
+            .check(classes)
+    }
+
+    @Test
+    fun `domain nao depende de application`() {
+        noClasses()
+            .that().resideInAPackage("..domain..")
+            .should().dependOnClassesThat().resideInAPackage("..application..")
+            .because("ADR 0009: a dependência aponta para dentro, domain é o centro")
+            .check(classes)
+    }
+
+    @Test
+    fun `domain nao depende de infra`() {
+        noClasses()
+            .that().resideInAPackage("..domain..")
+            .should().dependOnClassesThat().resideInAPackage("..infra..")
+            .because("ADR 0009: a dependência aponta para dentro, domain é o centro")
+            .check(classes)
+    }
 }

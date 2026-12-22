@@ -1,3 +1,23 @@
 spring:
   application:
     name: ms-products
+  datasource:
+    url: ${PRODUCTS_DB_URL:jdbc:postgresql://localhost:5432/ms_products}
+    username: ${PRODUCTS_DB_USER:products}
+    password: ${PRODUCTS_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+products:
+  worker:
+    enabled: false
+  conductor:
+    base-url: ${PRODUCTS_CONDUCTOR_URL:http://127.0.0.1:8080/api}
+  kafka:
+    bootstrap: ${PRODUCTS_KAFKA_BOOTSTRAP:localhost:9092}
+  registry:
+    base-url: ${PRODUCTS_REGISTRY_URL:http://127.0.0.1:8081/apis/registry/v2}

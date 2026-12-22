@@ -1,0 +1,43 @@
+{
+  "type": "record",
+  "name": "ProductEnrichmentResult",
+  "namespace": "com.bonespirito.products.result",
+  "fields": [
+    {"name": "orderId", "type": "string"},
+    {"name": "resultId", "type": "string"},
+    {"name": "workflowTaskId", "type": "string"},
+    {"name": "attempt", "type": "int"},
+    {"name": "outcome", "type": "string"},
+    {"name": "occurredAt", "type": "long"},
+    {"name": "failureReason", "type": ["null", "string"], "default": null},
+    {
+      "name": "payload",
+      "type": [
+        "null",
+        {
+          "type": "record",
+          "name": "ProductSnapshots",
+          "fields": [
+            {
+              "name": "productSnapshots",
+              "type": {
+                "type": "array",
+                "items": {
+                  "type": "record",
+                  "name": "ProductSnapshotLine",
+                  "fields": [
+                    {"name": "sku", "type": "string"},
+                    {"name": "name", "type": "string"},
+                    {"name": "category", "type": "string"},
+                    {"name": "status", "type": "string"}
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "default": null
+    }
+  ]
+}

@@ -6,10 +6,10 @@
 #   check             ./gradlew check, na uncle-bob-dev (detekt + testes + JaCoCo
 #                     LINE>=80% BRANCH>=70% + ArchUnit, H2 in-memory). Sem o
 #                     Kafka embutido (issue #50).
-#   kafka-test        :order:kafkaTest e :customers:kafkaTest, na uncle-bob-dev.
+#   kafka-test        :order:kafkaTest, :customers:kafkaTest e :products:kafkaTest, na uncle-bob-dev.
 #                     Outro step, outro processo, sem Postgres. O script
 #                     confere que o check não inclui o kafkaTest.
-#   integration-test  :order:integrationTest e :customers:integrationTest, na
+#   integration-test  :order:integrationTest, :customers:integrationTest e :products:integrationTest, na
 #                     uncle-bob-qa (PostgreSQL 18.7 embutido, como o PR #9).
 #                     O script confere antes que o `check` não inclui o
 #                     integrationTest. O Kafka embutido não entra nesta JVM.

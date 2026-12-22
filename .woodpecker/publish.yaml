@@ -63,7 +63,7 @@ steps:
           limits:
             memory: 3Gi
     commands:
-      - ./gradlew :order:kafkaTest :customers:kafkaTest --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
+      - ./gradlew :order:kafkaTest :customers:kafkaTest :products:kafkaTest --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx512m -Dfile.encoding=UTF-8" -Dkotlin.compiler.execution.strategy=in-process --init-script gradle/ci-memory.init.gradle.kts
 
   - name: publish-image
     image: gradle:8.10-jdk21
