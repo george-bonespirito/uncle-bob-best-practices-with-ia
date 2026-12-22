@@ -100,22 +100,28 @@ class ResultConsumerLostOffsetTest {
     fun schemas() {
         schemas.reset()
         dlt.failing.set(false)
+        dlt.calls.set(0)
         schemas.register(ResultMessages.CUSTOMER_ID, ResultMessages.customer)
         schemas.register(ResultMessages.PRODUCT_ID, ResultMessages.product)
         schemas.register(ResultMessages.PRICING_ID, ResultMessages.pricing)
-        until { listeners.getListenerContainer("order-result")?.assignedPartitions?.isNotEmpty() == true }
+        until({ "listener order-result sem partição" }) {
+            listeners.getListenerContainer("order-result")?.assignedPartitions?.isNotEmpty() == true
+        }
     }
 
     @Test
     fun `DLT fora do ar nao perde a mensagem e publica quando volta`() {
         dlt.failing.set(true)
+        val antes = dlt.calls.get()
         val perdido = UUID.randomUUID()
         send(
             ResultTopics.CUSTOMER,
             ResultMessages.customer(UUID.randomUUID(), perdido, "Ada", UUID.randomUUID()),
             ResultMessages.CUSTOMER_ID,
         )
-        until { dlt.calls.get() >= 1 }
+        until({ "DLT não foi chamado nesta tentativa (calls=${dlt.calls.get()}, antes=$antes)" }) {
+            dlt.calls.get() > antes
+        }
         dlt.failing.set(false)
 
         val envelope = readDlt(ResultTopics.CUSTOMER) {
@@ -132,7 +138,10 @@ class ResultConsumerLostOffsetTest {
             ResultMessages.customer(order.id, seguinte, "Bea", UUID.randomUUID()),
             ResultMessages.CUSTOMER_ID,
         )
-        until {
+        until({
+            val nome = orders.findById(order.id)?.customerSnapshot?.legalName
+            "resultado $seguinte não aplicado (linhas=${rows(seguinte)}, legalName=$nome)"
+        }) {
             rows(seguinte) == 1 && orders.findById(order.id)?.customerSnapshot?.legalName == "Bea"
         }
         acked(ResultTopics.CUSTOMER)
@@ -157,7 +166,10 @@ class ResultConsumerLostOffsetTest {
             ResultMessages.pricing(order.id, seguinte, "SKU-1", "9.90"),
             ResultMessages.PRICING_ID,
         )
-        until {
+        until({
+            val preco = orders.findById(order.id)?.items?.firstOrNull()?.unitPrice?.toPlainString()
+            "preço de $seguinte não aplicado (linhas=${rows(seguinte)}, unitPrice=$preco)"
+        }) {
             val saved = orders.findById(order.id)
             rows(seguinte) == 1 && saved?.items?.first()?.unitPrice?.toPlainString() == "9.90"
         }
@@ -176,7 +188,7 @@ class ResultConsumerLostOffsetTest {
 
     private fun readDlt(topic: String, matches: (GenericRecord) -> Boolean): GenericRecord {
         consumer("dlt-${UUID.randomUUID()}", ResultTopics.dlt(topic)).use { reader ->
-            val deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos()
+            val deadline = System.nanoTime() + PRAZO.toNanos()
             while (System.nanoTime() < deadline) {
                 val found = reader.poll(Duration.ofMillis(200))
                     .map { readEnvelope(it.value()) }
@@ -203,27 +215,31 @@ class ResultConsumerLostOffsetTest {
     }
 
     private fun acked(topic: String) {
-        until {
-            val committed = committed(topic)
-            val end = end(topic)
-            committed != null && end != null && committed >= end && end > 0
+        val tp = TopicPartition(topic, 0)
+        admin().use { client ->
+            until({
+                val committed = committed(client, tp)
+                val end = end(client, tp)
+                "offset de $topic atrás do fim (committed=$committed, fim=$end)"
+            }) {
+                val committed = committed(client, tp)
+                val end = end(client, tp)
+                committed != null && end != null && committed >= end && end > 0
+            }
         }
     }
 
-    private fun committed(topic: String): Long? = admin().use { client ->
+    private fun committed(client: AdminClient, tp: TopicPartition): Long? =
         client.listConsumerGroupOffsets(ResultTopics.GROUP)
             .partitionsToOffsetAndMetadata()
-            .get(5, TimeUnit.SECONDS)[TopicPartition(topic, 0)]
+            .get(5, TimeUnit.SECONDS)[tp]
             ?.offset()
-    }
 
-    private fun end(topic: String): Long? = admin().use { client ->
-        val tp = TopicPartition(topic, 0)
+    private fun end(client: AdminClient, tp: TopicPartition): Long? =
         client.listOffsets(mapOf(tp to OffsetSpec.latest()))
             .partitionResult(tp)
             .get(5, TimeUnit.SECONDS)
             .offset()
-    }
 
     private fun rows(resultId: UUID): Int = jdbc.queryForObject(
         "select count(*) from order_update_event where result_id = ?",
@@ -238,12 +254,22 @@ class ResultConsumerLostOffsetTest {
         status = PROCESSING,
     ).also { order -> order.items.add(OrderItem(order = order, sku = "SKU-1", quantity = 1)) }
 
-    private fun until(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos()
+    /**
+     * O prazo de 30 s continua. O que estourava na esteira era a espera abrir
+     * um AdminClient a cada 20 ms e o contador do DLT valer para o teste anterior.
+     * A mensagem nomeia a condição: o log da esteira só mostrava esta linha.
+     */
+    private fun until(detail: () -> String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + PRAZO.toNanos()
         while (!condition()) {
-            check(System.nanoTime() < deadline) { "tempo esgotado" }
-            LockSupport.parkNanos(20_000_000)
+            check(System.nanoTime() < deadline) { "tempo esgotado: ${detail()}" }
+            LockSupport.parkNanos(PAUSE_NS)
         }
+    }
+
+    private companion object {
+        val PRAZO: Duration = Duration.ofSeconds(30)
+        const val PAUSE_NS = 50_000_000L
     }
 
     private fun producer(): KafkaProducer<String, ByteArray?> {
