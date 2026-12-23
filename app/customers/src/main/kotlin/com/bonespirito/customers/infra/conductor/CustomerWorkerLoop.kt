@@ -15,6 +15,7 @@ class CustomerWorkerLoop(
     private val idleNanos: Long = IDLE_NS,
     private val maxBackoffNanos: Long = MAX_BACKOFF_NS,
     private val park: (Long) -> Unit = { nanos -> LockSupport.parkNanos(nanos) },
+    private val stopWaitMs: Long = STOP_WAIT_MS,
 ) : SmartLifecycle {
     private val running = AtomicBoolean(false)
     private var thread: Thread? = null
@@ -29,7 +30,7 @@ class CustomerWorkerLoop(
     override fun stop() {
         running.set(false)
         thread?.let { LockSupport.unpark(it) }
-        thread?.join(STOP_WAIT_MS)
+        thread?.join(stopWaitMs)
     }
 
     override fun isRunning(): Boolean = running.get()
@@ -68,11 +69,13 @@ class CustomerWorkerLoop(
         return minOf(delay, maxBackoffNanos)
     }
 
-    private companion object {
+    internal companion object {
         val log = LoggerFactory.getLogger(CustomerWorkerLoop::class.java)
         const val IDLE_NS = 1_000_000_000L
         const val MAX_BACKOFF_NS = 30_000_000_000L
         const val MAX_SHIFT = 16
-        const val STOP_WAIT_MS = 5_000L
+
+        /** T_max. O grace do cluster é 60 s e o close do producer leva até 10 s. */
+        const val STOP_WAIT_MS = 40_000L
     }
 }

@@ -6,10 +6,17 @@ import com.bonespirito.customers.application.CustomerEnrichmentWorker
 import com.bonespirito.customers.application.CustomerTask
 import com.bonespirito.customers.application.ResultPublisher
 import com.bonespirito.customers.application.TaskReport
+import com.bonespirito.customers.domain.Customer
+import com.bonespirito.customers.domain.DeliveryAddress
+import com.bonespirito.customers.domain.Document
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.LockSupport
 
@@ -103,6 +110,64 @@ class CustomerWorkerLoopTest {
         await { parks.size >= 6 }
         loop.stop()
         assertThat(parks.toList().take(6)).containsExactly(idle, idle * 2, cap, cap, idle, idle)
+    }
+
+    @Test
+    fun `a task em curso publica e reporta e o poll seguinte nao começa`() {
+        assertThat(CustomerWorkerLoop.STOP_WAIT_MS).isEqualTo(40_000L)
+        val polls = AtomicInteger()
+        val events = ConcurrentLinkedQueue<String>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val task = CustomerTask(
+            taskId = "task-9",
+            workflowInstanceId = "wf-1",
+            workflowTaskId = "task-9",
+            attempt = 1,
+            orderId = UUID.fromString("11111111-1111-1111-1111-111111111111"),
+            customerId = UUID.fromString("22222222-2222-2222-2222-222222222222"),
+        )
+        val worker = CustomerEnrichmentWorker(
+            conductor = object : ConductorTasks {
+                private var pending: CustomerTask? = task
+                override fun poll(): CustomerTask? {
+                    polls.incrementAndGet()
+                    return pending.also { pending = null }
+                }
+                override fun report(task: CustomerTask, status: TaskReport) {
+                    events += "report:$status"
+                }
+            },
+            catalog = CustomerCatalog {
+                Customer.create(
+                    "Ada Lovelace",
+                    Document.of("52998224725"),
+                    DeliveryAddress(UUID.fromString("33333333-3333-3333-3333-333333333333")),
+                )
+            },
+            publisher = ResultPublisher {
+                events += "publish"
+                entered.countDown()
+                check(release.await(8, TimeUnit.SECONDS)) { "publicacao nao foi liberada" }
+            },
+            clock = { Instant.parse("2026-12-15T12:00:00Z") },
+        )
+        val loop = CustomerWorkerLoop(worker, idleNanos = 1_000_000, stopWaitMs = 8_000)
+        loop.start()
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue()
+        val stopper = Thread { loop.stop() }
+        stopper.start()
+        LockSupport.parkNanos(5_200_000_000L)
+        assertThat(stopper.isAlive).isTrue()
+        assertThat(polls.get()).isEqualTo(1)
+        assertThat(events).containsExactly("publish")
+        release.countDown()
+        stopper.join(5_000)
+        assertThat(stopper.isAlive).isFalse()
+        assertThat(events).containsExactly("publish", "report:COMPLETED")
+        assertThat(polls.get()).isEqualTo(1)
+        events += "close"
+        assertThat(events).containsExactly("publish", "report:COMPLETED", "close")
     }
 
     private fun idleWorker(poll: () -> CustomerTask?): CustomerEnrichmentWorker =

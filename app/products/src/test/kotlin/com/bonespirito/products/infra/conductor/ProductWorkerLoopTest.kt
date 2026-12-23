@@ -6,10 +6,18 @@ import com.bonespirito.products.application.ProductEnrichmentWorker
 import com.bonespirito.products.application.ProductTask
 import com.bonespirito.products.application.ResultPublisher
 import com.bonespirito.products.application.TaskReport
+import com.bonespirito.products.domain.PhysicalAttributes
+import com.bonespirito.products.domain.Product
+import com.bonespirito.products.domain.Sku
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 import java.time.Duration
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.LockSupport
 
@@ -117,6 +125,67 @@ class ProductWorkerLoopTest {
         loop.stop()
         assertThat(parks.peek()).isEqualTo(1_000_000_000L)
         assertThat(parks.toList()[5]).isEqualTo(30_000_000_000L)
+    }
+
+    @Test
+    fun `a task em curso publica e reporta e o poll seguinte nao começa`() {
+        assertThat(ProductWorkerLoop.STOP_WAIT_MS).isEqualTo(40_000L)
+        val polls = AtomicInteger()
+        val events = ConcurrentLinkedQueue<String>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val orderId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val task = ProductTask(
+            taskId = "task-9",
+            workflowInstanceId = "wf-1",
+            workflowTaskId = "task-9",
+            attempt = 1,
+            orderId = orderId,
+            skus = listOf(Sku("FUR-1")),
+        )
+        val worker = ProductEnrichmentWorker(
+            conductor = object : ConductorTasks {
+                private var pending: ProductTask? = task
+                override fun poll(): ProductTask? {
+                    polls.incrementAndGet()
+                    return pending.also { pending = null }
+                }
+                override fun report(task: ProductTask, status: TaskReport) {
+                    events += "report:$status"
+                }
+            },
+            catalog = ProductCatalog {
+                Product.create(
+                    Sku("FUR-1"),
+                    "Furadeira",
+                    "descricao",
+                    "Ferramentas",
+                    PhysicalAttributes(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE),
+                )
+            },
+            publisher = ResultPublisher {
+                events += "publish"
+                entered.countDown()
+                check(release.await(8, TimeUnit.SECONDS)) { "publicacao nao foi liberada" }
+            },
+            clock = { Instant.parse("2026-12-15T12:00:00Z") },
+        )
+        val loop = ProductWorkerLoop(worker, idleNanos = 1_000_000, stopWaitMs = 8_000)
+        loop.start()
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue()
+        val stopper = Thread { loop.stop() }
+        stopper.start()
+        LockSupport.parkNanos(5_200_000_000L)
+        assertThat(stopper.isAlive).isTrue()
+        assertThat(polls.get()).isEqualTo(1)
+        assertThat(events).containsExactly("publish")
+        release.countDown()
+        stopper.join(5_000)
+        assertThat(stopper.isAlive).isFalse()
+        assertThat(events).containsExactly("publish", "report:COMPLETED")
+        assertThat(polls.get()).isEqualTo(1)
+        events += "close"
+        assertThat(events).containsExactly("publish", "report:COMPLETED", "close")
     }
 
     private fun idleWorker(poll: () -> ProductTask?): ProductEnrichmentWorker =

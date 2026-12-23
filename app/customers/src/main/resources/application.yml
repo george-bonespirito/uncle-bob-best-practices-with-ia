@@ -5,6 +5,8 @@ spring:
     url: ${CUSTOMERS_DB_URL:jdbc:postgresql://localhost:5432/ms_customers}
     username: ${CUSTOMERS_DB_USER:customers}
     password: ${CUSTOMERS_DB_PASSWORD:}
+    hikari:
+      connection-timeout: 5000
   jpa:
     open-in-view: false
     hibernate:

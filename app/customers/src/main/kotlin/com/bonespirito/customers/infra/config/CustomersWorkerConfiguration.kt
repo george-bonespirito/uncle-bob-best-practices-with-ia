@@ -17,6 +17,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import java.time.Duration
 import java.util.Properties
 
 @ConfigurationProperties(prefix = "customers")
@@ -38,14 +39,8 @@ class CustomersWorkerConfiguration(
     private val catalog: CustomerCatalog,
 ) {
     @Bean(destroyMethod = "close")
-    fun customerKafkaProducer(): KafkaProducer<String, ByteArray> {
-        val props = Properties()
-        props[ProducerConfig.BOOTSTRAP_SERVERS_CONFIG] = settings.kafka.bootstrap
-        props[ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG] = StringSerializer::class.java.name
-        props[ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG] = ByteArraySerializer::class.java.name
-        props[ProducerConfig.ACKS_CONFIG] = "all"
-        return KafkaProducer(props)
-    }
+    fun customerKafkaProducer(): KafkaProducer<String, ByteArray> =
+        BoundedKafkaProducer(kafkaProducerProperties(settings.kafka.bootstrap))
 
     @Bean
     fun schemaCatalog(): HttpSchemaCatalog = HttpSchemaCatalog(settings.registry.baseUrl)
@@ -73,4 +68,40 @@ class CustomersWorkerConfiguration(
     @Bean
     fun customerWorkerLoop(customerEnrichmentWorker: CustomerEnrichmentWorker): CustomerWorkerLoop =
         CustomerWorkerLoop(customerEnrichmentWorker)
+}
+
+/**
+ * Tetos do pior caso. O padrão do cliente (max.block 60 s, delivery 120 s) não cabe no grace.
+ * O Kafka exige delivery.timeout.ms >= linger.ms + request.timeout.ms.
+ */
+internal fun kafkaProducerProperties(bootstrap: String): Properties {
+    val props = Properties()
+    props[ProducerConfig.BOOTSTRAP_SERVERS_CONFIG] = bootstrap
+    props[ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG] = StringSerializer::class.java.name
+    props[ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG] = ByteArraySerializer::class.java.name
+    props[ProducerConfig.ACKS_CONFIG] = "all"
+    props[ProducerConfig.MAX_BLOCK_MS_CONFIG] = MAX_BLOCK_MS
+    props[ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG] = DELIVERY_TIMEOUT_MS
+    props[ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG] = REQUEST_TIMEOUT_MS
+    props[ProducerConfig.LINGER_MS_CONFIG] = LINGER_MS
+    return props
+}
+
+private const val MAX_BLOCK_MS = 5_000
+private const val DELIVERY_TIMEOUT_MS = 10_000
+private const val REQUEST_TIMEOUT_MS = 10_000
+private const val LINGER_MS = 0
+
+/**
+ * O `close()` sem argumento do cliente 3.7.1 espera `Long.MAX_VALUE`.
+ * Dez segundos cabem no que sobra do grace depois dos 40 s do `stop()`.
+ */
+internal class BoundedKafkaProducer(props: Properties) : KafkaProducer<String, ByteArray>(props) {
+    override fun close() {
+        close(CLOSE_TIMEOUT)
+    }
+
+    companion object {
+        val CLOSE_TIMEOUT: Duration = Duration.ofSeconds(10)
+    }
 }
