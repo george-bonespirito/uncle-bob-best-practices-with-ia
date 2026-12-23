@@ -8,9 +8,11 @@
 # PRs nas imagens uncle-bob-dev:main e uncle-bob-qa:main. Este arquivo publica SÓ
 # a tag do SHA. A `main` só anda no workflow prove (.woodpecker/prove.yaml),
 # depois de prove-contract e prove-qa, no passo promote-main. Se qualquer prova
-# falhar, `main` fica onde estava. O filtro de caminho continua só aqui.
-# O prove não o copia: depends_on: [images] obrigatório, e no Woodpecker 3.20.1
-# isso tira o prove do pipeline quando images não entra. A tag não anda sem build.
+# falhar, `main` fica onde estava. O mesmo filtro de caminho está no
+# .woodpecker/prove.yaml. Não usamos depends_on: no Woodpecker 3.20.1 ele
+# tira o prove da fila até este workflow terminar e o devolve no fim, atrás
+# de quem chegou durante o build. Os dois filtros têm de ser iguais. Se este
+# workflow não entra, o prove também não, e a tag não anda sem build.
 #
 # Secrets (Woodpecker, via from_secret — nunca em arquivo):
 #   - ghcr_user  → george-bonespirito (devops.infra-000099)

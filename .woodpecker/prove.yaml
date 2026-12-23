@@ -1,16 +1,21 @@
 # Provas das imagens dev e qa, e a única promoção da tag móvel main.
-# Só em push na main, depois do workflow images. Cada workflow fica com
-# os 60 min do repositório. No #120 o prove-contract dividia esse limite
-# com o build e foi cancelado; o publish esperou na fila.
+# Só em push na main. Cada workflow fica com o timeout do repositório
+# (90 min no repo 6). No #120 o prove-contract dividia esse limite com
+# o build e foi cancelado.
 #
 # A tag main de dev e de qa só anda no promote-main, depois das duas
 # provas. O script promote-main.sh não muda. Se uma prova falha, a tag
 # fica onde estava.
 #
-# Sem filtro de caminho: o de images.yaml continua o único. depends_on
-# é obrigatório (sem optional). No Woodpecker 3.20.1 isso exclui este
-# workflow quando images não entra no pipeline, então a tag não anda
-# num SHA que o images não construiu.
+# O filtro de caminho é o mesmo de images.yaml, e não há depends_on.
+# No Woodpecker 3.20.1, depends_on deixa o workflow fora da fila até a
+# dependência terminar e o recoloca no fim. Com um agente, publish,
+# vendor-context e qualquer pipeline criado durante o images passam na
+# frente: o #177 só promoveu depois do #179, e o #189 ficou pending
+# atrás do #191. A ordem dos nomes (images.yaml antes de prove.yaml)
+# reserva o lugar na criação do pipeline. Se o images não entra, este
+# também não entra, e a tag não anda num SHA que o images não construiu.
+# Os dois filtros têm de permanecer iguais.
 #
 # O clone daqui é outro. O prepare-workspace repete o chown do uid 1000
 # para o gradle escrever em app/build. Não muda a ordem das provas.
@@ -22,9 +27,15 @@
 when:
   - event: push
     branch: main
-
-depends_on:
-  - images
+    path:
+      include:
+        - .woodpecker/images.yaml
+        - images/**
+        - app/settings.gradle.kts
+        - app/build.gradle.kts
+        - app/*/build.gradle.kts
+        - app/gradle/libs.versions.toml
+        - app/gradle/ci-memory.init.gradle.kts
 
 variables:
   - &ghcr_owner george-bonespirito
