@@ -7,10 +7,10 @@
 #                KafkaResultPublisherTest aparecer na suíte test
 #                (Kafka embutido ficou no kafkaTest).
 #   kafka        confere que o check NÃO inclui kafkaTest e roda
-#                :order:kafkaTest e :customers:kafkaTest
+#                :order:kafkaTest, :customers:kafkaTest e :products:kafkaTest
 #                (Kafka embutido, sem Postgres), na uncle-bob-dev
 #   integration  confere que o check NÃO inclui integrationTest e roda
-#                :order:integrationTest e :customers:integrationTest
+#                :order:integrationTest, :customers:integrationTest e :products:integrationTest
 #                (PostgreSQL embutido), na uncle-bob-qa
 #
 # Fica em arquivo, fora do YAML, porque o Woodpecker troca a sintaxe
@@ -119,8 +119,8 @@ case "$modo" in
       exit 1
     fi
     echo
-    echo "== ./gradlew :order:kafkaTest :customers:kafkaTest =="
-    ./gradlew :order:kafkaTest :customers:kafkaTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo "== ./gradlew :order:kafkaTest :customers:kafkaTest :products:kafkaTest =="
+    ./gradlew :order:kafkaTest :customers:kafkaTest :products:kafkaTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
     echo
     echo "== Totais do kafkaTest (app/*/build/test-results/kafkaTest) =="
     totais '*/build/test-results/kafkaTest/*'
@@ -131,9 +131,9 @@ case "$modo" in
       exit 1
     fi
     classes="$(printf '%s\n' "$emb" | grep -c . || true)"
-    echo "classes de Kafka embutido com XML: $classes (esperado 3)"
+    echo "classes de Kafka embutido com XML: $classes (esperado 4)"
     echo "postgres sobrando: $(pgrep -u "$(id -u)" -x postgres | wc -l) processo(s) (esperado 0)"
-    if [ "$rc" -eq 0 ] && [ "$classes" -eq 3 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
+    if [ "$rc" -eq 0 ] && [ "$classes" -eq 4 ] && [ "$t_tests" -gt 0 ] && [ "$t_falhas" -eq 0 ] && [ "$t_erros" -eq 0 ]; then
       echo "RESULTADO: OK - kafkaTest sem Postgres ($onde): testes=$t_tests falhas=$t_falhas erros=$t_erros ignorados=$t_ignorados, downloads=$(baixados)"
       exit 0
     fi
@@ -155,8 +155,8 @@ case "$modo" in
       exit 1
     fi
     echo
-    echo "== ./gradlew :order:integrationTest :customers:integrationTest =="
-    ./gradlew :order:integrationTest :customers:integrationTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
+    echo "== ./gradlew :order:integrationTest :customers:integrationTest :products:integrationTest =="
+    ./gradlew :order:integrationTest :customers:integrationTest :products:integrationTest "${args[@]}" 2>&1 | tee "$log" || rc=$?
     echo
     echo "== Totais do integrationTest (app/*/build/test-results/integrationTest) =="
     totais '*/build/test-results/integrationTest/*'
