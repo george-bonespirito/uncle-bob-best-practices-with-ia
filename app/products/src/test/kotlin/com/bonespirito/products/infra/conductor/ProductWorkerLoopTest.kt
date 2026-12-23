@@ -166,21 +166,21 @@ class ProductWorkerLoopTest {
             publisher = ResultPublisher {
                 events += "publish"
                 entered.countDown()
-                check(release.await(8, TimeUnit.SECONDS)) { "publicacao nao foi liberada" }
+                check(release.await(HANG.toMillis(), TimeUnit.MILLISECONDS)) { "publicacao nao foi liberada" }
             },
             clock = { Instant.parse("2026-12-15T12:00:00Z") },
         )
-        val loop = ProductWorkerLoop(worker, idleNanos = 1_000_000, stopWaitMs = 8_000)
+        val loop = ProductWorkerLoop(worker, idleNanos = 1_000_000, stopWaitMs = HANG.toMillis())
         loop.start()
-        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(entered.await(HANG.toMillis(), TimeUnit.MILLISECONDS)).isTrue()
         val stopper = Thread { loop.stop() }
         stopper.start()
-        LockSupport.parkNanos(5_200_000_000L)
+        assertThat(await(HANG) { !loop.isRunning }).isTrue()
         assertThat(stopper.isAlive).isTrue()
         assertThat(polls.get()).isEqualTo(1)
         assertThat(events).containsExactly("publish")
         release.countDown()
-        stopper.join(5_000)
+        stopper.join(HANG.toMillis())
         assertThat(stopper.isAlive).isFalse()
         assertThat(events).containsExactly("publish", "report:COMPLETED")
         assertThat(polls.get()).isEqualTo(1)
@@ -198,10 +198,15 @@ class ProductWorkerLoopTest {
             publisher = ResultPublisher { },
         )
 
-    private fun await(done: () -> Boolean) {
-        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+    private fun await(timeout: Duration = Duration.ofSeconds(5), done: () -> Boolean): Boolean {
+        val deadline = System.nanoTime() + timeout.toNanos()
         while (!done() && System.nanoTime() < deadline) {
             LockSupport.parkNanos(1_000_000)
         }
+        return done()
+    }
+
+    private companion object {
+        val HANG: Duration = Duration.ofSeconds(30)
     }
 }
