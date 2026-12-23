@@ -9,11 +9,13 @@
 #
 # O filtro de caminho é o mesmo de images.yaml, e não há depends_on.
 # No Woodpecker 3.20.1, depends_on deixa o workflow fora da fila até a
-# dependência terminar e o recoloca no fim. Com um agente, publish,
-# vendor-context e qualquer pipeline criado durante o images passam na
-# frente: o #177 só promoveu depois do #179, e o #189 ficou pending
-# atrás do #191. A ordem dos nomes (images.yaml antes de prove.yaml)
-# reserva o lugar na criação do pipeline. Se o images não entra, este
+# dependência terminar e o recoloca no fim. Com um agente de capacidade 1,
+# publish, vendor-context e qualquer pipeline criado durante o images
+# passam na frente: o #177 só promoveu depois do #179, e o #189 ficou
+# pending atrás do #191. A ordem dos nomes (images.yaml antes de
+# prove.yaml) reserva o lugar na criação do pipeline. Isto vale com um
+# agente de capacidade 1. Um segundo agente pode começar o prove junto
+# com o images, antes da tag do SHA existir. Se o images não entra, este
 # também não entra, e a tag não anda num SHA que o images não construiu.
 # Os dois filtros têm de permanecer iguais.
 #
@@ -48,6 +50,19 @@ steps:
     commands:
       - chmod -R a+rX .
       - chown -R 1000:1000 .
+    when:
+      - event: push
+        branch: main
+
+  # Uma leitura, sem espera. Se a tag do SHA não existe, falha aqui, com
+  # mensagem, antes do prove-contract tentar puxar a imagem. Não move main.
+  # Sem poll: um poll com teto cairia no relógio de 90 min, o caso do #120.
+  - name: exigir-tag-do-sha
+    image: alpine:3.20
+    environment:
+      GHCR_OWNER: *ghcr_owner
+    commands:
+      - sh .woodpecker/scripts/exigir-tag-do-sha.sh
     when:
       - event: push
         branch: main
