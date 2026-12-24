@@ -70,6 +70,15 @@ steps:
       - chmod -R a+rX .
       - chown -R 1000:1000 .
 
+  # Os filtros de images.yaml e prove.yaml têm de ser iguais: o bloco path
+  # inteiro, inclusive exclude. Falha antes do Gradle. Não constrói imagem.
+  # O caso perigoso é o prove mais estreito: o images constrói e a tag main
+  # fica velha sem o prove.
+  - name: filtros-imagens
+    image: alpine:3.20
+    commands:
+      - sh .woodpecker/scripts/check-filtros-imagens.sh
+
   # Mostra o digest que a tag `main` resolve (e a tag de SHA que tem o mesmo
   # digest) antes de os steps seguintes puxarem a imagem. Leitura anônima.
   - name: resolve-imagens
