@@ -1,0 +1,68 @@
+package com.bonespirito.pricing.infra.kafka
+
+import com.bonespirito.pricing.application.UnitPriceLine
+import com.bonespirito.pricing.application.PublishedResult
+import com.bonespirito.pricing.application.ResultKey
+import com.bonespirito.pricing.application.TechnicalFailure
+import com.bonespirito.pricing.infra.avro.PricingResultCodec
+import com.bonespirito.pricing.infra.registry.HttpSchemaCatalog
+import com.bonespirito.pricing.infra.registry.SchemaCatalog
+import org.apache.kafka.clients.producer.MockProducer
+import org.apache.kafka.common.serialization.ByteArraySerializer
+import org.apache.kafka.common.serialization.StringSerializer
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import java.net.ConnectException
+import java.time.Instant
+import java.util.UUID
+
+/** Sem Kafka embutido: o check cobre a chave e o registro fora do ar. */
+class KafkaResultPublisherRulesTest {
+    @Test
+    fun `a chave publicada e o resultId e nao o orderId`() {
+        val producer = producer()
+        try {
+            KafkaResultPublisher(producer, PricingResultCodec(SchemaCatalog { SCHEMA_ID })).publish(success())
+            val record = producer.history().single()
+            assertThat(record.key()).isEqualTo(RESULT_ID)
+            assertThat(record.key()).isNotEqualTo(ORDER_ID)
+            assertThat(record.topic()).isEqualTo(KafkaResultPublisher.TOPIC)
+        } finally {
+            producer.close()
+        }
+    }
+
+    @Test
+    fun `registro em porta fechada vira falha tecnica e nao envia`() {
+        val producer = producer()
+        try {
+            val codec = PricingResultCodec(HttpSchemaCatalog("http://127.0.0.1:1"))
+            assertThatThrownBy { KafkaResultPublisher(producer, codec).publish(success()) }
+                .isInstanceOf(TechnicalFailure::class.java)
+                .hasCauseInstanceOf(ConnectException::class.java)
+            assertThat(producer.history()).isEmpty()
+        } finally {
+            producer.close()
+        }
+    }
+
+    private fun producer() = MockProducer(true, StringSerializer(), ByteArraySerializer())
+
+    private fun success() = PublishedResult.Success(
+        key = ResultKey(
+            orderId = UUID.fromString(ORDER_ID),
+            resultId = UUID.fromString(RESULT_ID),
+            workflowTaskId = "task-9",
+            attempt = 1,
+            occurredAt = Instant.parse("2026-12-15T12:00:00Z"),
+        ),
+        lines = listOf(UnitPriceLine("FUR-1", "12.50", "BRL")),
+    )
+
+    private companion object {
+        const val SCHEMA_ID = 4L
+        const val ORDER_ID = "11111111-1111-1111-1111-111111111111"
+        const val RESULT_ID = "22222222-2222-2222-2222-222222222222"
+    }
+}

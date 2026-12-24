@@ -1,0 +1,42 @@
+{
+  "type": "record",
+  "name": "PricingEnrichmentResult",
+  "namespace": "com.bonespirito.pricing.result",
+  "fields": [
+    {"name": "orderId", "type": "string"},
+    {"name": "resultId", "type": "string"},
+    {"name": "workflowTaskId", "type": "string"},
+    {"name": "attempt", "type": "int"},
+    {"name": "outcome", "type": "string"},
+    {"name": "occurredAt", "type": "long"},
+    {"name": "failureReason", "type": ["null", "string"], "default": null},
+    {
+      "name": "payload",
+      "type": [
+        "null",
+        {
+          "type": "record",
+          "name": "UnitPrices",
+          "fields": [
+            {
+              "name": "unitPrices",
+              "type": {
+                "type": "array",
+                "items": {
+                  "type": "record",
+                  "name": "UnitPriceLine",
+                  "fields": [
+                    {"name": "sku", "type": "string"},
+                    {"name": "unitPrice", "type": "string"},
+                    {"name": "currency", "type": "string"}
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "default": null
+    }
+  ]
+}
