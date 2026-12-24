@@ -5,6 +5,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
+import java.net.http.HttpClient
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
 class HttpSchemaCatalogTest {
@@ -85,8 +87,26 @@ class HttpSchemaCatalogTest {
         }
     }
 
-    private fun client(server: HttpServer): HttpSchemaCatalog =
-        HttpSchemaCatalog("http://127.0.0.1:${server.address.port}/apis/registry/v2")
+    /**
+     * Produção espera 2 s. O prazo aqui só evita o travamento na partida a frio.
+     * HTTP/1.1 direto no servidor local, sem proxy.
+     */
+    private fun client(server: HttpServer): HttpSchemaCatalog {
+        val http = HttpClient.newBuilder()
+            .proxy(HttpClient.Builder.NO_PROXY)
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(PRAZO)
+            .build()
+        return HttpSchemaCatalog(
+            "http://127.0.0.1:${server.address.port}/apis/registry/v2",
+            http,
+            PRAZO,
+        )
+    }
+
+    private companion object {
+        val PRAZO: Duration = Duration.ofSeconds(30)
+    }
 
     private fun server(
         handle: (method: String, path: String, body: String) -> Pair<Int, String>,
