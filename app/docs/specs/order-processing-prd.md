@@ -358,7 +358,7 @@ Aplicados a cada MS conforme for implementado, começando por MS Order — mapea
 | Architecture checker | ArchUnit — camadas controller/application/domain/infra; regra específica: `domain.policy..` não depende de Spring/JPA (não é `domain` inteiro) — ADR order/0006 | `./gradlew check` |
 | MockK | Testes de `application`, substitui Mockito | `./gradlew check` |
 | Gherkin | Cucumber-JVM — `bulk_import.feature`, `concurrent_processing_steps.feature`, `status_change_notification.feature`, `compensating_flow.feature`, `awaiting_master_data.feature`, `partial_fulfillment.feature`, `order_value.feature`, `stock_reservation.feature`, `credit_hold.feature`, `invoice_generation.feature`, `route_calculation.feature` | `./gradlew check` |
-| QA procedure / E2E | Playwright contra HTTP real | `docker compose run --rm e2e pnpm test:e2e` (separado) |
+| QA procedure / E2E | Teste em Kotlin + JUnit contra o cluster: entra por `POST /imports/orders` e termina no estado do Order e do workflow no Conductor. Playwright só entra se o sistema ganhar interface web | Job do e2e na janela de prova, com `RESULTADO: OK` no log (separado; issue #61) |
 
 ### Key technical constraints
 - Container-first obrigatório (golden rule) — todo MS com `Dockerfile` + serviço na `compose.yaml`, nada roda no host.
@@ -425,7 +425,7 @@ Cenários Gherkin já escritos como `.feature` executável (não só tabela ilus
 - [ ] `./gradlew check` verde (compile + testes + ArchUnit + Cucumber + Detekt + JaCoCo)
 - [ ] `./gradlew integrationTest` verde (quando aplicável — repositório real)
 - [ ] `./gradlew pitest` rodado nas 5 áreas de decisão real, mutation score ≥ 80% (ADR order/0005)
-- [ ] `docker compose run --rm e2e pnpm test:e2e` verde
+- [ ] Job do e2e com `RESULTADO: OK` numa janela de prova no cluster (quando aplicável: jornada que passa pelo MS e depende do cluster)
 - [ ] ADRs relevantes escritos/atualizados
 - [ ] `CONTEXT.md` do contexto atualizado se linguagem nova surgiu
 
