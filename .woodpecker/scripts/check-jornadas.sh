@@ -27,7 +27,12 @@ fontes="$(find "$app" -path '*/src/test/*' -name '*.kt')"
 }
 
 echo "== Teste desligado fora do @pending (precisa ser 0) =="
-padrao='@(Disabled|Ignore|EnabledIf|EnabledOn|EnabledFor)|(assume|Assume|Assumptions\.)(True|False|That|assum|ingThat)'
+# O nome pode vir com o pacote (@org.junit.jupiter.api.Disabled), num import com
+# apelido ou dentro de @[...]: por isso a anotação e o pacote são padrões separados.
+desliga='(Disabled|Ignore|Enabled(If|On|For))'
+padrao="@([A-Za-z_][A-Za-z0-9_]*[.:])*$desliga"
+padrao="$padrao|(org\\.junit|io\\.kotest)\\.[A-Za-z0-9_.]*$desliga"
+padrao="$padrao|assume(True|False|That|ingThat)|Assum(e|ptions)\\.|TestAbortedException"
 desligados="$(printf '%s\n' "$fontes" | tr '\n' '\0' | xargs -0 grep -nE "$padrao" /dev/null || true)"
 if [ -n "$desligados" ]; then
   printf '%s\n' "$desligados"
