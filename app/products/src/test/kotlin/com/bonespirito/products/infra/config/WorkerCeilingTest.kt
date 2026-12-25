@@ -1,5 +1,7 @@
 package com.bonespirito.products.infra.config
 
+import com.bonespirito.products.infra.conductor.HttpConductorClient
+import com.bonespirito.products.infra.registry.HttpSchemaCatalog
 import com.zaxxer.hikari.HikariDataSource
 import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.ProducerConfig
@@ -52,6 +54,14 @@ class WorkerCeilingTest {
         val started = System.nanoTime()
         producer.close()
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10))
+    }
+
+    @Test
+    fun `o http de producao continua em dois segundos`() {
+        assertThat(HttpConductorClient.CONNECT).isEqualTo(Duration.ofSeconds(2))
+        assertThat(HttpConductorClient.READ).isEqualTo(Duration.ofSeconds(2))
+        assertThat(HttpSchemaCatalog.CONNECT).isEqualTo(Duration.ofSeconds(2))
+        assertThat(HttpSchemaCatalog.READ).isEqualTo(Duration.ofSeconds(2))
     }
 
     private fun producerConfig(producer: KafkaProducer<*, *>): ProducerConfig {

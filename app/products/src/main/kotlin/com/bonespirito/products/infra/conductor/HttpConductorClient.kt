@@ -21,13 +21,14 @@ import java.util.UUID
 class HttpConductorClient(
     private val baseUrl: String,
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(CONNECT).build(),
+    private val readTimeout: Duration = READ,
     private val workerId: String = WORKER_ID,
 ) : ConductorTasks {
     private val json = ObjectMapper()
 
     override fun poll(): ProductTask? {
         val url = "${baseUrl.trimEnd('/')}/tasks/poll/$TASK_TYPE?workerid=$workerId"
-        val request = HttpRequest.newBuilder(URI.create(url)).timeout(READ).GET().build()
+        val request = HttpRequest.newBuilder(URI.create(url)).timeout(readTimeout).GET().build()
         val response = client.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() == NO_CONTENT || response.body().isBlank()) {
             return null
@@ -44,7 +45,7 @@ class HttpConductorClient(
         body.put("workflowInstanceId", task.workflowInstanceId)
         body.put("status", status.name)
         val request = HttpRequest.newBuilder(URI.create("${baseUrl.trimEnd('/')}/tasks"))
-            .timeout(READ)
+            .timeout(readTimeout)
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build()
@@ -81,7 +82,7 @@ class HttpConductorClient(
         const val WORKER_ID = "ms-products"
         private const val OK = 200
         private const val NO_CONTENT = 204
-        private val CONNECT: Duration = Duration.ofSeconds(2)
-        private val READ: Duration = Duration.ofSeconds(2)
+        internal val CONNECT: Duration = Duration.ofSeconds(2)
+        internal val READ: Duration = Duration.ofSeconds(2)
     }
 }
