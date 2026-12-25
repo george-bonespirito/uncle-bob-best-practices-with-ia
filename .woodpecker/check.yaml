@@ -79,6 +79,13 @@ steps:
     commands:
       - sh .woodpecker/scripts/check-filtros-imagens.sh
 
+  # Teste desligado sem @pending e catálogo de jornadas com arquivo que não
+  # existe. Falha antes do Gradle. Regras em app/docs/jornadas.md.
+  - name: jornadas
+    image: alpine:3.20
+    commands:
+      - sh .woodpecker/scripts/check-jornadas.sh
+
   # Mostra o digest que a tag `main` resolve (e a tag de SHA que tem o mesmo
   # digest) antes de os steps seguintes puxarem a imagem. Leitura anônima.
   - name: resolve-imagens

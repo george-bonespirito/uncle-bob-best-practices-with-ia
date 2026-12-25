@@ -2,6 +2,7 @@ package com.bonespirito.order.infra.web
 
 import com.bonespirito.order.application.port.ImportBatchRepository
 import com.bonespirito.order.domain.ImportBatch
+import com.bonespirito.order.support.ProcessamentoEmBackground
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -45,6 +46,8 @@ class ConcurrentDuplicateUploadTest {
 
     @Autowired private lateinit var jdbcTemplate: JdbcTemplate
 
+    @Autowired private lateinit var processamento: ProcessamentoEmBackground
+
     private val numeroDoPedido = "PO-CORRIDA-${UUID.randomUUID()}"
 
     @Test
@@ -77,7 +80,7 @@ class ConcurrentDuplicateUploadTest {
     @AfterEach
     fun limpa() {
         importBatches.desarma()
-        aguardaProcessamentoEmBackground()
+        processamento.aguardaTerminar()
         jdbcTemplate.update(
             "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE source_order_number = ?)",
             numeroDoPedido,
@@ -103,19 +106,6 @@ class ConcurrentDuplicateUploadTest {
             Int::class.java,
             nomeDoArquivo(),
         ) ?: 0
-
-    private fun aguardaProcessamentoEmBackground() {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val emAndamento = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM import_batches WHERE file_name = ? AND status IN ('PENDING', 'PROCESSING')",
-                Int::class.java,
-                nomeDoArquivo(),
-            ) ?: 0
-            if (emAndamento == 0) return
-            Thread.sleep(50)
-        }
-    }
 
     /** O repositório real, com uma barreira entre a consulta por fingerprint e o que vem depois. */
     class BarreiraNaConsultaDeFingerprint(

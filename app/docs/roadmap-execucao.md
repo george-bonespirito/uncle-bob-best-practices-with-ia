@@ -49,7 +49,7 @@ Legenda: verde = na main; cinza = não começou; vermelho = depende do cluster (
 4. DE-6 e DE-7: dependem de Conductor/Debezium no cluster. Não existe conector nem tópico para `order_update_event`; o Architect desenha o caminho. A #34 ganha item de aceite para o envelope do DLT no Apicurio.
 5. Fatias 5 e 6: Kafka e Conductor reais, métricas, orquestração e CDC/Notifications. ~14–25 dias.
 6. Antes de ligar o `ms-order`: log de erro no pool, `ORDER_KAFKA_BOOTSTRAP` e `ORDER_KAFKA_REGISTRY_URL` no manifesto, cache de schema.
-7. Limpeza: `Thread.sleep` no `ConcurrentDuplicateUploadTest`, issue #44 (linha CLAIMED presa), comentário do `images.yaml` que cita commit inexistente.
+7. Limpeza: issue #44 (linha CLAIMED presa), comentário do `images.yaml` que cita commit inexistente.
 8. Decisão aberta: issue #37 (ADR order/0014–0015 contra a raiz 0008), antes da Stock Validation.
 
 Calendário estimado até o objetivo: 4 a 7 semanas.
