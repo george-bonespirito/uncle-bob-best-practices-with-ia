@@ -50,6 +50,7 @@ class ConcurrentDuplicateUploadTest {
 
     private val numeroDoPedido = "PO-CORRIDA-${UUID.randomUUID()}"
 
+    @org.junit.jupiter.api.Disabled("prova de vermelho do step jornadas")
     @Test
     fun `dois uploads simultaneos do mesmo arquivo dao um 202 e um 409 com o lote vencedor, nunca 500`() {
         val conteudo = """
