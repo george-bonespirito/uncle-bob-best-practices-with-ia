@@ -1,7 +1,6 @@
 package com.bonespirito.products.infra.persistence
 
 import com.bonespirito.products.application.ProductCatalog
-import com.bonespirito.products.application.TechnicalFailure
 import com.bonespirito.products.domain.ProductStatus
 import com.bonespirito.products.domain.Sku
 import org.assertj.core.api.Assertions.assertThat
@@ -10,6 +9,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import java.math.BigDecimal
 
@@ -36,10 +36,9 @@ class JpaProductCatalogTest {
     }
 
     @Test
-    fun `status desconhecido vira falha tecnica`() {
-        insert("TORTO", "Torto", "APAGADO")
-        assertThatThrownBy { catalog.find(Sku("TORTO")) }
-            .isInstanceOf(TechnicalFailure::class.java)
+    fun `status fora de ACTIVE e INACTIVE o banco recusa`() {
+        assertThatThrownBy { insert("TORTO", "Torto", "APAGADO") }
+            .isInstanceOf(DataAccessException::class.java)
     }
 
     @Tag("integration")

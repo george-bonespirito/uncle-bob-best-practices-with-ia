@@ -96,7 +96,7 @@ private const val LINGER_MS = 0
  * O `close()` sem argumento do cliente 3.7.1 espera `Long.MAX_VALUE`.
  * Dez segundos cabem no que sobra do grace depois dos 40 s do `stop()`.
  */
-internal class BoundedKafkaProducer(props: Properties) : KafkaProducer<String, ByteArray>(props) {
+internal open class BoundedKafkaProducer(props: Properties) : KafkaProducer<String, ByteArray>(props) {
     override fun close() {
         close(CLOSE_TIMEOUT)
     }

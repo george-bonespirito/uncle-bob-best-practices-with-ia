@@ -4,10 +4,23 @@ import com.sun.net.httpserver.HttpServer
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.net.Authenticator
+import java.net.CookieHandler
 import java.net.InetSocketAddress
+import java.net.ProxySelector
+import java.net.URI
 import java.net.http.HttpClient
+import java.net.http.HttpHeaders
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.Optional
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executor
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLParameters
+import javax.net.ssl.SSLSession
 
 class HttpSchemaCatalogTest {
     private val artifact = HttpSchemaCatalog.ARTIFACT
@@ -87,6 +100,20 @@ class HttpSchemaCatalogTest {
         }
     }
 
+    @Test
+    fun `o prazo de leitura chega no request inclusive no POST do registro`() {
+        val padrao = CapturingClient()
+        assertThat(HttpSchemaCatalog("http://127.0.0.1:9", padrao).globalId(schema)).isEqualTo(11L)
+        assertThat(padrao.methods).contains("POST")
+        assertThat(padrao.timeouts).isNotEmpty.containsOnly(Optional.of(Duration.ofSeconds(2)))
+
+        val injetado = CapturingClient()
+        val prazo = Duration.ofSeconds(30)
+        assertThat(HttpSchemaCatalog("http://127.0.0.1:9", injetado, prazo).globalId(schema)).isEqualTo(11L)
+        assertThat(injetado.methods).contains("POST")
+        assertThat(injetado.timeouts).containsOnly(Optional.of(prazo))
+    }
+
     /**
      * Produção espera 2 s. O prazo aqui só evita o travamento na partida a frio.
      * HTTP/1.1 direto no servidor local, sem proxy.
@@ -126,4 +153,71 @@ class HttpSchemaCatalogTest {
         http.start()
         return http
     }
+}
+
+/** Registra `request.timeout()`. 404 na meta e 201 no POST de criação, sem rede. */
+private class CapturingClient : HttpClient() {
+    val timeouts = mutableListOf<Optional<Duration>>()
+    val methods = mutableListOf<String>()
+
+    override fun <T : Any> send(
+        request: HttpRequest,
+        responseBodyHandler: HttpResponse.BodyHandler<T>,
+    ): HttpResponse<T> {
+        timeouts += request.timeout()
+        methods += request.method()
+        val path = request.uri().path
+        val (status, body) = when {
+            request.method() == "GET" && path.endsWith("/meta") -> 404 to ""
+            request.method() == "POST" && path.endsWith("/artifacts") -> 201 to """{"globalId":11}"""
+            request.method() == "POST" && path.endsWith("/rules") -> 201 to """{"type":"COMPATIBILITY"}"""
+            else -> 500 to ""
+        }
+        return answered(request, status, body)
+    }
+
+    override fun <T : Any> sendAsync(
+        request: HttpRequest,
+        responseBodyHandler: HttpResponse.BodyHandler<T>,
+    ): CompletableFuture<HttpResponse<T>> = unsupported()
+
+    override fun <T : Any> sendAsync(
+        request: HttpRequest,
+        responseBodyHandler: HttpResponse.BodyHandler<T>,
+        pushPromiseHandler: HttpResponse.PushPromiseHandler<T>,
+    ): CompletableFuture<HttpResponse<T>> = unsupported()
+
+    override fun cookieHandler(): Optional<CookieHandler> = Optional.empty()
+
+    override fun connectTimeout(): Optional<Duration> = Optional.empty()
+
+    override fun followRedirects(): Redirect = Redirect.NEVER
+
+    override fun proxy(): Optional<ProxySelector> = Optional.empty()
+
+    override fun sslContext(): SSLContext = SSLContext.getDefault()
+
+    override fun sslParameters(): SSLParameters = SSLParameters()
+
+    override fun authenticator(): Optional<Authenticator> = Optional.empty()
+
+    override fun version(): Version = Version.HTTP_1_1
+
+    override fun executor(): Optional<Executor> = Optional.empty()
+
+    private fun unsupported(): Nothing = error("não usado")
+
+    private fun <T : Any> answered(request: HttpRequest, status: Int, payload: String): HttpResponse<T> =
+        object : HttpResponse<T> {
+            override fun statusCode(): Int = status
+
+            @Suppress("UNCHECKED_CAST")
+            override fun body(): T = payload as T
+            override fun request(): HttpRequest = request
+            override fun uri(): URI = request.uri()
+            override fun headers(): HttpHeaders = HttpHeaders.of(emptyMap()) { _, _ -> true }
+            override fun sslSession(): Optional<SSLSession> = Optional.empty()
+            override fun previousResponse(): Optional<HttpResponse<T>> = Optional.empty()
+            override fun version(): Version = Version.HTTP_1_1
+        }
 }

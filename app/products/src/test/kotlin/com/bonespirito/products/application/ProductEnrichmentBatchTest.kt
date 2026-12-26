@@ -53,6 +53,14 @@ class ProductEnrichmentBatchTest {
     }
 
     @Test
+    fun `lista de skus vazia publica SUCCESS sem linhas e completa`() {
+        worker(emptyList(), emptyMap()).pollOnce()
+        val success = published.single() as PublishedResult.Success
+        assertThat(success.lines).isEmpty()
+        assertThat(events).containsExactly("publish:SUCCESS:", "report:COMPLETED")
+    }
+
+    @Test
     fun `sku repetido sai uma linha so`() {
         val stock = mapOf("FUR-1" to product("FUR-1", ProductStatus.ACTIVE))
         worker(listOf("FUR-1", "FUR-1"), stock).pollOnce()

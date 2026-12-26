@@ -101,15 +101,17 @@ class HttpSchemaCatalogTest {
     }
 
     @Test
-    fun `o prazo de leitura chega no request`() {
+    fun `o prazo de leitura chega no request inclusive no POST do registro`() {
         val padrao = CapturingClient()
-        assertThatThrownBy { HttpSchemaCatalog("http://127.0.0.1:9", padrao).globalId(schema) }
-        assertThat(padrao.timeouts.single()).isEqualTo(Optional.of(Duration.ofSeconds(2)))
+        assertThat(HttpSchemaCatalog("http://127.0.0.1:9", padrao).globalId(schema)).isEqualTo(11L)
+        assertThat(padrao.methods).contains("POST")
+        assertThat(padrao.timeouts).isNotEmpty.containsOnly(Optional.of(Duration.ofSeconds(2)))
 
         val injetado = CapturingClient()
         val prazo = Duration.ofSeconds(30)
-        assertThatThrownBy { HttpSchemaCatalog("http://127.0.0.1:9", injetado, prazo).globalId(schema) }
-        assertThat(injetado.timeouts.single()).isEqualTo(Optional.of(prazo))
+        assertThat(HttpSchemaCatalog("http://127.0.0.1:9", injetado, prazo).globalId(schema)).isEqualTo(11L)
+        assertThat(injetado.methods).contains("POST")
+        assertThat(injetado.timeouts).containsOnly(Optional.of(prazo))
     }
 
     /**
@@ -153,16 +155,25 @@ class HttpSchemaCatalogTest {
     }
 }
 
-/** Registra `request.timeout()` e responde 204, sem rede. */
+/** Registra `request.timeout()`. 404 na meta e 201 no POST de criação, sem rede. */
 private class CapturingClient : HttpClient() {
     val timeouts = mutableListOf<Optional<Duration>>()
+    val methods = mutableListOf<String>()
 
     override fun <T : Any> send(
         request: HttpRequest,
         responseBodyHandler: HttpResponse.BodyHandler<T>,
     ): HttpResponse<T> {
         timeouts += request.timeout()
-        return emptyResponse(request)
+        methods += request.method()
+        val path = request.uri().path
+        val (status, body) = when {
+            request.method() == "GET" && path.endsWith("/meta") -> 404 to ""
+            request.method() == "POST" && path.endsWith("/artifacts") -> 201 to """{"globalId":11}"""
+            request.method() == "POST" && path.endsWith("/rules") -> 201 to """{"type":"COMPATIBILITY"}"""
+            else -> 500 to ""
+        }
+        return answered(request, status, body)
     }
 
     override fun <T : Any> sendAsync(
@@ -196,12 +207,12 @@ private class CapturingClient : HttpClient() {
 
     private fun unsupported(): Nothing = error("não usado")
 
-    private fun <T : Any> emptyResponse(request: HttpRequest): HttpResponse<T> =
+    private fun <T : Any> answered(request: HttpRequest, status: Int, payload: String): HttpResponse<T> =
         object : HttpResponse<T> {
-            override fun statusCode(): Int = 204
+            override fun statusCode(): Int = status
 
             @Suppress("UNCHECKED_CAST")
-            override fun body(): T = "" as T
+            override fun body(): T = payload as T
             override fun request(): HttpRequest = request
             override fun uri(): URI = request.uri()
             override fun headers(): HttpHeaders = HttpHeaders.of(emptyMap()) { _, _ -> true }
