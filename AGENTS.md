@@ -48,6 +48,14 @@ Não há `./gradlew` na raiz; build é `cd app && ./gradlew check --no-daemon`. 
 - **Quality gate**: `detekt` + testes + JaCoCo (LINE≥80% BRANCH≥70%) + ArchUnit + Pitest (domain.policy.*, 80%). Pitest fica **fora** do `check` (caro, de propósito) — rode `./gradlew pitest` à parte. Skill: `.agents/skills/quality-gate/`.
 - **Gherkin**: `cucumber.filter.tags=not @pending` — remover a tag `@pending` do cenário é o gesto que o põe no check. Implementação de um cenário começa aí.
 
+## Jornadas e E2E
+
+Catálogo e regras: [`app/docs/jornadas.md`](app/docs/jornadas.md). Antes de criar teste de integração ou E2E, ache a jornada ali e atualize o teste que ela já tem.
+
+- Teste que fica precisa de **prova de vermelho** no PR: o que foi quebrado e a mensagem da asserção que falhou.
+- Regressão de bug vai na camada mais baixa que o reproduz.
+- Ao reparar teste, não troque o valor esperado nem desligue o teste sem o OK do George. Backlog é `@pending` no Gherkin; `@Disabled` e `Assumptions` reprovam o step `jornadas`.
+
 ## Fronteiras
 
 - Esta sessão (`dev.uncle-bob`, `DEVELOPER` Manager, no llm-server) implementa, compila, testa, abre PR no domínio.
