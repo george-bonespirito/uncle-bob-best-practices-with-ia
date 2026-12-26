@@ -1,3 +1,25 @@
 spring:
   application:
     name: ms-pricing
+  datasource:
+    url: ${PRICING_DB_URL:jdbc:postgresql://localhost:5432/ms_pricing}
+    username: ${PRICING_DB_USER:pricing}
+    password: ${PRICING_DB_PASSWORD:}
+    hikari:
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+pricing:
+  worker:
+    enabled: false
+  conductor:
+    base-url: ${PRICING_CONDUCTOR_URL:http://127.0.0.1:8080/api}
+  kafka:
+    bootstrap: ${PRICING_KAFKA_BOOTSTRAP:localhost:9092}
+  registry:
+    base-url: ${PRICING_REGISTRY_URL:http://127.0.0.1:8081/apis/registry/v2}

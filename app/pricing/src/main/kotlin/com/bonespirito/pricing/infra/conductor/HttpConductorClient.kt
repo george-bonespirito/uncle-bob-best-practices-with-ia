@@ -1,0 +1,88 @@
+package com.bonespirito.pricing.infra.conductor
+
+import com.bonespirito.pricing.application.ConductorTasks
+import com.bonespirito.pricing.application.PricingTask
+import com.bonespirito.pricing.application.TaskReport
+import com.bonespirito.pricing.domain.Sku
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.util.UUID
+
+/**
+ * HTTP do Conductor OSS, sem o SDK.
+ * `workflowTaskId` é o `taskId` da instância (a spec chama assim).
+ * `attempt` é `retryCount + 1`.
+ */
+class HttpConductorClient(
+    private val baseUrl: String,
+    private val client: HttpClient = HttpClient.newBuilder().connectTimeout(CONNECT).build(),
+    private val readTimeout: Duration = READ,
+    private val workerId: String = WORKER_ID,
+) : ConductorTasks {
+    private val json = ObjectMapper()
+
+    override fun poll(): PricingTask? {
+        val url = "${baseUrl.trimEnd('/')}/tasks/poll/$TASK_TYPE?workerid=$workerId"
+        val request = HttpRequest.newBuilder(URI.create(url)).timeout(readTimeout).GET().build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() == NO_CONTENT || response.body().isBlank()) {
+            return null
+        }
+        if (response.statusCode() != OK) {
+            error("conductor poll respondeu ${response.statusCode()}")
+        }
+        return task(response.body())
+    }
+
+    override fun report(task: PricingTask, status: TaskReport) {
+        val body = json.createObjectNode()
+        body.put("taskId", task.taskId)
+        body.put("workflowInstanceId", task.workflowInstanceId)
+        body.put("status", status.name)
+        val request = HttpRequest.newBuilder(URI.create("${baseUrl.trimEnd('/')}/tasks"))
+            .timeout(readTimeout)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+            .build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() != OK && response.statusCode() != NO_CONTENT) {
+            error("conductor report respondeu ${response.statusCode()}")
+        }
+    }
+
+    private fun task(body: String): PricingTask? {
+        val tree = json.readTree(body)
+        if (tree !is ObjectNode || tree.path("taskId").asText().isBlank()) {
+            return null
+        }
+        val input = tree.path("inputData")
+        val taskId = tree.path("taskId").asText()
+        val skus = input.path("skus")
+        if (!skus.isArray) {
+            error("skus ausente")
+        }
+        return PricingTask(
+            taskId = taskId,
+            workflowInstanceId = tree.path("workflowInstanceId").asText(),
+            workflowTaskId = taskId,
+            attempt = tree.path("retryCount").asInt(0) + 1,
+            orderId = UUID.fromString(input.path("orderId").asText()),
+            skus = skus.map { Sku(it.asText()) },
+        )
+    }
+
+    companion object {
+        /** Fila estável. O KEDA mede `taskType=pricing`. Não mude o nome. */
+        const val TASK_TYPE = "pricing"
+        const val WORKER_ID = "ms-pricing"
+        private const val OK = 200
+        private const val NO_CONTENT = 204
+        internal val CONNECT: Duration = Duration.ofSeconds(2)
+        internal val READ: Duration = Duration.ofSeconds(2)
+    }
+}

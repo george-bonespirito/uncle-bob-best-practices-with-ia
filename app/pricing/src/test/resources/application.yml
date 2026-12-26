@@ -1,3 +1,23 @@
 spring:
   application:
     name: ms-pricing
+  datasource:
+    url: "jdbc:h2:mem:pricing;MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+    hikari:
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+
+pricing:
+  worker:
+    enabled: false
