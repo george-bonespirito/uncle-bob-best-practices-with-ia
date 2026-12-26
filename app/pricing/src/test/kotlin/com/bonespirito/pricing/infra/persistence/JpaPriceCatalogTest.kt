@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 
 @SpringBootTest
@@ -31,6 +32,16 @@ class JpaPriceCatalogTest {
         val zero = requireNotNull(catalog.find(Sku("SKU-0")))
         assertThat(zero.amount.toPlainString()).isEqualTo("0.00")
         assertThat(catalog.find(Sku("NADA"))).isNull()
+    }
+
+    @Test
+    fun `amount que nao e decimal ou moeda fora de 3 letras o banco recusa`() {
+        assertThatThrownBy { insert("RUIM", "abc", "BRL") }
+            .isInstanceOf(DataAccessException::class.java)
+        assertThatThrownBy { insert("CURTA", "12.50", "BR") }
+            .isInstanceOf(DataAccessException::class.java)
+        assertThatThrownBy { insert("BAIXA", "12.50", "brl") }
+            .isInstanceOf(DataAccessException::class.java)
     }
 
     @Test

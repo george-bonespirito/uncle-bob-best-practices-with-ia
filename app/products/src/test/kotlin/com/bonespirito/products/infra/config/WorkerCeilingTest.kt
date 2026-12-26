@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import java.nio.file.Path
 import java.time.Duration
+import java.util.Properties
 import javax.sql.DataSource
 
 @SpringBootTest
@@ -50,10 +51,9 @@ class WorkerCeilingTest {
     @Test
     fun `o close do producer cabe nos dez segundos que sobram do grace`() {
         assertThat(BoundedKafkaProducer.CLOSE_TIMEOUT).isEqualTo(Duration.ofSeconds(10))
-        val producer = BoundedKafkaProducer(kafkaProducerProperties("127.0.0.1:1"))
-        val started = System.nanoTime()
-        producer.close()
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10))
+        val probe = CloseProbe(kafkaProducerProperties("127.0.0.1:1"))
+        probe.close()
+        assertThat(probe.passed).isEqualTo(Duration.ofSeconds(10))
     }
 
     @Test
@@ -74,4 +74,18 @@ class WorkerCeilingTest {
 
     private fun ceiling(config: ProducerConfig, key: String): Long =
         (config.values()[key] as Number).toLong()
+}
+
+/**
+ * O `close()` sem argumento do cliente 3.7.1 chama `close(Duration)` com
+ * `Long.MAX_VALUE`. Esta sonda grava o prazo que o nosso `close()` passa.
+ * Sem relógio: um `super.close()` cairia em `Long.MAX_VALUE` e o teste falha.
+ */
+private class CloseProbe(props: Properties) : BoundedKafkaProducer(props) {
+    var passed: Duration? = null
+
+    override fun close(timeout: Duration) {
+        passed = timeout
+        super.close(Duration.ZERO)
+    }
 }

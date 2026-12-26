@@ -120,6 +120,28 @@ class HttpConductorClientTest {
     }
 
     @Test
+    fun `uuid ruim ou skus ausente reporta FAILED_WITH_TERMINAL_ERROR e nao devolve task`() {
+        termina("""{"orderId":"nao-e-uuid","skus":["FUR-1"]}""")
+        termina("""{"orderId":"$ORDER"}""")
+        termina("""{"orderId":"$ORDER","skus":"FUR-1"}""")
+    }
+
+    @Test
+    fun `lista de skus vazia e task valida e nao reporta`() {
+        val (server, reported) = servidor(
+            """{"taskId":"task-9","workflowInstanceId":"wf-1","inputData":{"orderId":"$ORDER","skus":[]}}""",
+        )
+        try {
+            val task = cliente(server.address.port).poll()
+            assertThat(task).isNotNull
+            assertThat(task!!.skus).isEmpty()
+            assertThat(reported.get()).isNull()
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `leitura curta com servidor parado estoura timeout`() {
         val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -152,13 +174,44 @@ class HttpConductorClientTest {
             PricingTask("t", "w", "t", 1, UUID.fromString(ORDER), listOf(Sku("FUR-1"))),
             TaskReport.COMPLETED,
         )
-        assertThat(injetado.timeouts).containsOnly(Optional.of(prazo))
+        assertThat(injetado.timeouts).hasSize(2).containsOnly(Optional.of(prazo))
     }
 
     /**
      * Produção espera 2 s. O prazo aqui só evita o travamento na partida a frio.
      * HTTP/1.1 direto no servidor local, sem proxy.
      */
+    private fun termina(input: String) {
+        val (server, reported) = servidor(
+            """{"taskId":"task-9","workflowInstanceId":"wf-1","inputData":$input}""",
+        )
+        try {
+            assertThat(cliente(server.address.port).poll()).isNull()
+            assertThat(reported.get()).contains("\"status\":\"FAILED_WITH_TERMINAL_ERROR\"")
+            assertThat(reported.get()).contains("\"taskId\":\"task-9\"")
+            assertThat(reported.get()).contains("\"workflowInstanceId\":\"wf-1\"")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private fun servidor(body: String): Pair<HttpServer, AtomicReference<String?>> {
+        val reported = AtomicReference<String?>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/tasks/poll/pricing") { exchange ->
+            val bytes = body.toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/tasks") { exchange ->
+            reported.set(exchange.requestBody.bufferedReader().readText())
+            exchange.sendResponseHeaders(200, -1)
+            exchange.close()
+        }
+        server.start()
+        return server to reported
+    }
+
     private fun cliente(port: Int, leitura: Duration = PRAZO): HttpConductorClient {
         val http = HttpClient.newBuilder()
             .proxy(HttpClient.Builder.NO_PROXY)
