@@ -2,7 +2,7 @@
 
 Liga cada jornada do Order Processing ao teste que a protege, à camada em que ele roda e ao que ainda está descoberto. Serve para achar o teste certo a partir do código alterado e para decidir onde um teste novo entra.
 
-Estado na main `d1380c1` (2026-12-25). Origem das regras: skill [`testes-e2e-na-era-da-ia`](https://github.com/george-bonespirito/skills/tree/main/testes-e2e-na-era-da-ia).
+Estado na main `e72ca47` (2026-12-26). Origem das regras: skill [`testes-e2e-na-era-da-ia`](https://github.com/george-bonespirito/skills/tree/main/testes-e2e-na-era-da-ia).
 
 ## Camadas deste repositório
 
@@ -27,7 +27,7 @@ Caminhos a partir de `app/`. "Irreversível" é o efeito que um rollback de imag
 | Receber resultado de etapa pelo Kafka | `order/**/infra/kafka` | `order/src/test/kotlin/com/bonespirito/order/infra/kafka/ResultConsumerSemBrokerTest.kt`, `order/src/test/kotlin/com/bonespirito/order/infra/kafka/ResultConsumerEmbeddedTest.kt`, `order/src/test/kotlin/com/bonespirito/order/infra/kafka/ResultConsumerLostOffsetTest.kt` | resultado perdido com o offset já confirmado | Kafka e Apicurio reais (#61) |
 | Aplicar resultados concorrentes sem perder escrita | `OrderUpdatePool`, `ApplyProcessingResultService` | `order/src/test/resources/features/concurrent_processing_steps.feature`, `order/src/test/kotlin/com/bonespirito/order/integration/OrderUpdateEventTest.kt`, `order/src/test/kotlin/com/bonespirito/order/integration/ApplyProcessingResultPersistenceTest.kt` | snapshot sobrescrito | linha `CLAIMED` de worker morto (#44) |
 | Enriquecer com Customers e Products | `customers/**`, `products/**` | `customers/src/test/resources/features/customer_enrichment.feature`, `products/src/test/resources/features/product_enrichment.feature` | — | Conductor real (#61) |
-| Enriquecer com Pricing | `pricing/**` | `pricing/src/test/resources/features/pricing_enrichment.feature` | preço errado congelado no Order | worker (#55) |
+| Enriquecer com Pricing | `pricing/**` | `pricing/src/test/resources/features/pricing_enrichment.feature` | preço errado congelado no Order | Conductor real (#61) |
 | Esperar cadastro ausente e retomar | `DataEnrichment`, `OrderStatusTransition` | `order/src/test/resources/features/awaiting_master_data.feature` | — | retomada, `@pending` (#59, #61) |
 | Reservar estoque | `stock/**` | `stock/src/test/resources/features/stock_validation.feature`, `stock/src/test/resources/features/reservation_release.feature` | reserva presa | só regra pura; lado do Order em `@pending` |
 | Compensar quando uma etapa falha | ainda sem código | `order/src/test/resources/features/compensating_flow.feature` | crédito ou estoque preso | tudo em `@pending` |
@@ -41,7 +41,7 @@ Os testes do consumer usam mensagem montada no próprio teste. O que prende essa
 |---|---|
 | Customers | `order/src/test/kotlin/com/bonespirito/order/infra/kafka/CustomerProducerContractTest.kt` |
 | Products | `products/src/test/kotlin/com/bonespirito/products/infra/avro/ProductResultContractTest.kt` |
-| Pricing | falta; entra junto com o worker (#55) |
+| Pricing | `pricing/src/test/kotlin/com/bonespirito/pricing/infra/avro/PricingResultContractTest.kt` |
 
 ## Onde um teste novo entra
 
