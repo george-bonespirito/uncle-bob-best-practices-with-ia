@@ -17,7 +17,7 @@ Compromisso de parte do Available Credit com um Order específico. Tem identidad
 _Avoid_: bloqueio, pré-autorização, reserva de crédito (use Hold, que é o termo do contrato Kafka), lançamento
 
 **Credit Validation**:
-A Processing Step do Order que este contexto executa: dado um Order e o [Order Total](../order/CONTEXT.md), cria um Credit Hold ou recusa. É **hard-blocking** — `REJECTED` cancela o pedido.
+A Processing Step do Order que este contexto executa: dado um Order e o [Order Total](../order/GLOSSARY.md), cria um Credit Hold ou recusa. É **hard-blocking** — `REJECTED` cancela o pedido.
 _Avoid_: análise de crédito (implica julgamento além do limite, que não existe aqui), aprovação, consulta de limite
 
 **Credit Rejected**:

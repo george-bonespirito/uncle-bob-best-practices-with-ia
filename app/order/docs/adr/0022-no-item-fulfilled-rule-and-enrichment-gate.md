@@ -42,7 +42,7 @@ Os testes do DE-7c fixam a ordem de aplicação em cada caso, em vez de supor um
 - **O workflow não conhece a regra.** Ele só lê a decisão no portão da seção 2.
 
 **Por que no MS Order:**
-- É onde o Fulfillment Status dos itens existe ([`CONTEXT.md`](../../CONTEXT.md)). O workflow só o veria se a Product Enrichment também o devolvesse no output da task. Esse output viraria um segundo contrato do Products, ao lado do tópico Kafka.
+- É onde o Fulfillment Status dos itens existe ([`GLOSSARY.md`](../../GLOSSARY.md)). O workflow só o veria se a Product Enrichment também o devolvesse no output da task. Esse output viraria um segundo contrato do Products, ao lado do tópico Kafka.
 - A regra fica num lugar só, como a 0021 pediu: o Kotlin decide, e o JSON do workflow só segue a decisão.
 - A regra pura se testa sem Conductor, como o resto da Data Enrichment do lado do Order.
 
@@ -97,7 +97,7 @@ A ADR 0011 decide que o Order espera em `AWAITING_MASTER_DATA` e que o ops reexe
 - **O sub-workflow e o workflow pai terminam `FAILED`.** A Data Enrichment não tem `failureWorkflow`.
 - **A fila de trabalho do ops é o Order em `AWAITING_MASTER_DATA`** (ADR 0011), não a lista de workflows `FAILED` do Conductor. Um workflow `FAILED` cujo Order está `CANCELLED` não é retomado.
 - **O ops cadastra o dado e faz o retry do workflow pai com `resumeSubworkflowTasks=true`.** O Conductor retoma o sub-workflow a partir da task que falhou, sem refazer as que já terminaram.
-- **O glossário diz que a task "fica travada".** Os `CONTEXT.md` de Customers, Products e Pricing dizem que a task "fica travada" até o cadastro, e o `CONTEXT-MAP.md` diz que o cadastro faltando "trava a task". Em termos do Conductor, isso é o workflow `FAILED` à espera do retry. A task não fica viva.
+- **O glossário diz que a task "fica travada".** Os `GLOSSARY.md` de Customers, Products e Pricing dizem que a task "fica travada" até o cadastro, e o `GLOSSARY-MAP.md` diz que o cadastro faltando "trava a task". Em termos do Conductor, isso é o workflow `FAILED` à espera do retry. A task não fica viva.
 
 **Precisão sobre a 0011.** A 0011 diz que a reexecução parte "só da task que falhou". Isso vale para as tasks que já tinham terminado.
 - Uma task do fork que ainda rodava quando a outra falhou é cancelada pelo Conductor e roda de novo no retry.

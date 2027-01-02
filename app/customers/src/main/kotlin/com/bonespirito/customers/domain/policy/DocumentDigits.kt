@@ -1,7 +1,7 @@
 package com.bonespirito.customers.domain.policy
 
 /**
- * Validação de Document (CONTEXT.md: o dígito verificador é invariante, então
+ * Validação de Document (GLOSSARY.md: o dígito verificador é invariante, então
  * um Document inválido não é representável). Regra vive aqui — `domain.policy` —
  * e não depende de Spring nem de JPA (ADR order/0006, espelhada neste contexto).
  *

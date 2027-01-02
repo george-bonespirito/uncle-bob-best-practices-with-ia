@@ -1,7 +1,7 @@
 Feature: Product Enrichment do Order
 
   A Processing Step do Order que este contexto executa: dado um sku, devolve
-  Name, Category e Product Status como Snapshot (CONTEXT.md). Description e
+  Name, Category e Product Status como Snapshot (GLOSSARY.md). Description e
   Physical Attributes ficam aqui. Product Not Found é o sku não existir, e
   INACTIVE é produto que existe e não é vendável — desfechos opostos.
 

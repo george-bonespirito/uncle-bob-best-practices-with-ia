@@ -1,6 +1,6 @@
 # Atendimento parcial: item com produto `INACTIVE` não é atendido, e o Order segue
 
-O cadastro de produtos passou a ter [Product Status](../../../products/CONTEXT.md) (`ACTIVE`/`INACTIVE`). Isso criou uma pergunta que o Customers nunca criou, porque lá o cadastro não tem estado: **o que o Order faz com um item cujo produto existe mas não é mais vendável?**
+O cadastro de produtos passou a ter [Product Status](../../../products/GLOSSARY.md) (`ACTIVE`/`INACTIVE`). Isso criou uma pergunta que o Customers nunca criou, porque lá o cadastro não tem estado: **o que o Order faz com um item cujo produto existe mas não é mais vendável?**
 
 Decidimos: **o item não é atendido, e o Order segue com os itens restantes.** O Order só é cancelado se nenhum item restar.
 

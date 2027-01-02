@@ -2,7 +2,7 @@ package com.bonespirito.customers.domain
 
 import java.util.UUID
 
-/** Identidade do Customer, emitida por este contexto (CONTEXT.md). */
+/** Identidade do Customer, emitida por este contexto (GLOSSARY.md). */
 @JvmInline
 value class CustomerId(val value: UUID = UUID.randomUUID())
 
@@ -22,7 +22,7 @@ class DeliveryAddress(val id: UUID = UUID.randomUUID()) {
 /**
  * Aggregate root do contexto. Só é válido com pelo menos um Delivery Address,
  * e exatamente um é o Default Delivery Address — o primeiro cadastrado vira o
- * default, e o Customer nunca fica sem um (CONTEXT.md). Sem WhatsApp Phone
+ * default, e o Customer nunca fica sem um (GLOSSARY.md). Sem WhatsApp Phone
  * nesta fatia: a única consumidora (Lookup pelo MS Notifications) é fluxo
  * futuro, fora do despacho.
  */
@@ -49,7 +49,7 @@ class Customer private constructor(
 
     companion object {
         /**
-         * Customer só existe com pelo menos um Delivery Address (CONTEXT.md).
+         * Customer só existe com pelo menos um Delivery Address (GLOSSARY.md).
          * `firstAddress` nullable só pra exercitar de fora o cenário "sem nenhum":
          * quem chama sem endereço recebe a recusa, não um Customer inválido.
          */

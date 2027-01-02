@@ -3,7 +3,7 @@ Feature: Customer Enrichment do Order
   A Processing Step do Order que este contexto executa: dado um customer_id,
   devolve Name, Document e Default Delivery Address como Snapshot. É a única
   coisa que o contexto faz pelo Order, e Customer Not Found é a única falha
-  de negócio (CONTEXT.md, ADR order/0011).
+  de negócio (GLOSSARY.md, ADR order/0011).
 
   Scenario: Enrichment devolve Name, Document e Default Delivery Address como Snapshot
     Given um Customer cadastrado "Distribuidora Horizonte" com documento "11222333000181"

@@ -4,7 +4,7 @@ package com.bonespirito.products.domain
  * Aggregate root do contexto: item vendável do catálogo, identidade própria
  * (sku), cadastro autônomo. Não existe hierarquia produto-pai/variante —
  * tamanho ou cor, se um dia importarem, serão Products distintos com SKUs
- * distintos (CONTEXT.md).
+ * distintos (GLOSSARY.md).
  *
  * Name e Description são campos diferentes: a linha de pedido mostra Name;
  * o texto longo fica aqui e nunca vai pro Snapshot. Physical Attributes são

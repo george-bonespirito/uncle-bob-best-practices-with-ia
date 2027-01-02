@@ -63,7 +63,7 @@ Os tópicos não são particionados por `order_id` ([ADR 0003](0003-kafka-stagin
 
 A regra não usa relógio. O `occurredAt` vem de máquinas diferentes, e o envelope não promete ordem.
 
-- **Depois que um `SUCCESS` de uma task foi aplicado ao Order, nenhum resultado posterior dessa task muda o Order.** É o Snapshot "tirado uma vez" do glossário ([`CONTEXT.md`](../../CONTEXT.md)).
+- **Depois que um `SUCCESS` de uma task foi aplicado ao Order, nenhum resultado posterior dessa task muda o Order.** É o Snapshot "tirado uma vez" do glossário ([`GLOSSARY.md`](../../GLOSSARY.md)).
 - **Um `FAILURE` só muda o Order se a mesma task ainda não teve `SUCCESS` aplicado.**
 - **Resultado de enriquecimento não muda Order fora de `PROCESSING` e `AWAITING_MASTER_DATA`.** Por exemplo, um Order que a Cancellation humana levou a `CANCELLED`.
 - **Resultado ignorado por esta regra conta como tratado.** A linha da staging fecha e não vai ao DLT, porque não é erro.
@@ -85,7 +85,7 @@ O DE-4 força o incremento (o como é do Developer) e prova com dois testes:
 ## 6. Acerto das specs
 
 - **`concurrent_processing_steps.feature`:**
-  - O Order nasce em `PROCESSING`, e não em `PENDING`. `PENDING` é "workflow ainda não disparado" ([`CONTEXT.md`](../../CONTEXT.md)), então nenhum resultado de enriquecimento chega nesse estado.
+  - O Order nasce em `PROCESSING`, e não em `PENDING`. `PENDING` é "workflow ainda não disparado" ([`GLOSSARY.md`](../../GLOSSARY.md)), então nenhum resultado de enriquecimento chega nesse estado.
   - Ganha o cenário Product Enrichment × Pricing, que é o par da seção 5.
 - **`partial_fulfillment.feature`, cenário "Produto inexistente e produto inativo têm desfechos opostos":**
   - O envelope diz que o `payload` é nulo quando `outcome=FAILURE`, e o cenário pedia que o mesmo resultado trouxesse a falha do item 1 e o `INACTIVE` do item 2. O envelope fica.
@@ -150,7 +150,7 @@ A seção 2 diz que só `CUSTOMER_NOT_FOUND`, `PRODUCT_NOT_FOUND` e `PRICE_NOT_F
 
 Ela não muda as outras etapas. A [ADR 0014](0014-out-of-stock-cancels-order.md) manda o SKU sem registro de estoque para o mesmo status, e a [ADR 0015](0015-credit-hold-lifecycle.md) manda `Credit Account Not Found` e dá o nome `Stock Record Not Found` ao primeiro caso. Os códigos dessas etapas são decididos com as fatias delas.
 
-As duas ADRs já contradiziam a ADR raiz 0008 e o `app/order/CONTEXT.md` (verbetes Data Enrichment e Order Status), que dizem que `AWAITING_MASTER_DATA` só acontece na Data Enrichment. Essa contradição é anterior a esta ADR e não é resolvida aqui.
+As duas ADRs já contradiziam a ADR raiz 0008 e o `app/order/GLOSSARY.md` (verbetes Data Enrichment e Order Status), que dizem que `AWAITING_MASTER_DATA` só acontece na Data Enrichment. Essa contradição é anterior a esta ADR e não é resolvida aqui.
 
 ### O caminho até `CANCELLED` já está decidido
 

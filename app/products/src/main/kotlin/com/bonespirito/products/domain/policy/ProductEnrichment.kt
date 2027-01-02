@@ -5,7 +5,7 @@ import com.bonespirito.products.domain.ProductStatus
 import com.bonespirito.products.domain.Sku
 
 /**
- * Product Enrichment (CONTEXT.md): dado um sku, devolve Name, Category e o
+ * Product Enrichment (GLOSSARY.md): dado um sku, devolve Name, Category e o
  * Product Status — a única coisa que este contexto faz pelo Order. Product
  * Not Found é o sku não existir; não recusa o pedido, a task fica travada
  * (ADR order/0011). INACTIVE não é Not Found: produto que existe e não é

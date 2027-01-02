@@ -6,11 +6,11 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`app/CONTEXT-MAP.md`** — multi-context map for the Order Processing domain. Points at one `CONTEXT.md` per context.
+- **`app/GLOSSARY-MAP.md`** — multi-context map for the Order Processing domain. Points at one `GLOSSARY.md` per context.
 - **`app/docs/adr/`** — system-wide decisions (span multiple contexts/microservices).
 - **`app/<context>/docs/adr/`** — context-scoped decisions (e.g. `app/order/docs/adr/`, `app/notifications/docs/adr/`).
 
-If any of these files don't exist for a given context, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved. All nine contexts in `app/CONTEXT-MAP.md` now have a `CONTEXT.md`.
+If any of these files don't exist for a given context, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved. All nine contexts in `app/GLOSSARY-MAP.md` now have a `GLOSSARY.md`.
 
 ## File structure
 
@@ -19,19 +19,19 @@ If any of these files don't exist for a given context, **proceed silently**. Don
 ├── CLAUDE.md
 ├── doc/transcripts/            ← unrelated content pipeline, not domain — ignore
 └── app/
-    ├── CONTEXT-MAP.md
+    ├── GLOSSARY-MAP.md
     ├── docs/
     │   ├── adr/                ← system-wide decisions
     │   ├── diagrams/           ← C4 diagrams, project roadmap
     │   └── specs/              ← PRD, integration specs
     └── <context>/
-        ├── CONTEXT.md
+        ├── GLOSSARY.md
         └── docs/adr/           ← context-scoped decisions (when any exist)
 ```
 
 ## Use the glossary's vocabulary
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `app/<context>/CONTEXT.md`. Don't drift to synonyms the glossary explicitly avoids.
+When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `app/<context>/GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
 
 If the concept you need isn't in the glossary yet, that's a signal — either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 

@@ -17,7 +17,7 @@ A Processing Step do Order que este contexto executa: dada uma lista de SKUs, de
 _Avoid_: Data Enrichment (é o sub-workflow inteiro, que inclui Customers e Products — Pricing Enrichment é só a parte deste contexto), cálculo de preço, cotação
 
 **Price Not Found**:
-O SKU não tem preço cadastrado. Não recusa o pedido: a task fica travada até o preço existir e a task ser reexecutada, mesmo caminho de [Product Not Found](../products/CONTEXT.md) e [Customer Not Found](../customers/CONTEXT.md) — ver [ADR order/0011](../order/docs/adr/0011-async-only-enrichment-await-master-data.md). Indisponibilidade deste contexto nunca é Price Not Found.
+O SKU não tem preço cadastrado. Não recusa o pedido: a task fica travada até o preço existir e a task ser reexecutada, mesmo caminho de [Product Not Found](../products/GLOSSARY.md) e [Customer Not Found](../customers/GLOSSARY.md) — ver [ADR order/0011](../order/docs/adr/0011-async-only-enrichment-await-master-data.md). Indisponibilidade deste contexto nunca é Price Not Found.
 _Avoid_: preço zerado (zero é um preço válido e não é ausência), produto sem preço como erro de validação, preço inválido
 
 **Discount**:

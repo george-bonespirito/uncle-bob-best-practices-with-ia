@@ -3,7 +3,7 @@ Feature: Stock Validation do Order
   A Processing Step do Order que este contexto executa: dado o conjunto de itens
   atendidos de um Order, reserva tudo ou não reserva nada. Falta de estoque
   cancela o Order; cadastro ausente não — trava em AWAITING_MASTER_DATA
-  (CONTEXT.md, ADR order/0014). Quantidade parcial não existe.
+  (GLOSSARY.md, ADR order/0014). Quantidade parcial não existe.
 
   Scenario: Available Quantity é o Stock Balance menos o que está reservado
     Given um SKU "SKU-1" com Stock Balance 10

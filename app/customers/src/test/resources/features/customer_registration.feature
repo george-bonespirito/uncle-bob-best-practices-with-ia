@@ -3,7 +3,7 @@ Feature: Cadastro do Customer (aggregate root do contexto Customers)
 
   A fonte de verdade de quem compra. Customer só é válido com pelo menos um
   Delivery Address, e o Document determina o Customer Type — nunca informado
-  à parte (CONTEXT.md).
+  à parte (GLOSSARY.md).
 
   Scenario: CPF com dígito verificador válido vira Document e determina INDIVIDUAL
     Given o documento "52998224725"

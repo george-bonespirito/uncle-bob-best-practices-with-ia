@@ -4,7 +4,7 @@ import com.bonespirito.customers.domain.policy.DocumentDigits
 import com.bonespirito.customers.domain.policy.validateDocument
 
 /**
- * Documento legal do Customer — CPF ou CNPJ (CONTEXT.md). O formato determina
+ * Documento legal do Customer — CPF ou CNPJ (GLOSSARY.md). O formato determina
  * o Customer Type e o dígito verificador é invariante: um Document inválido
  * não é representável — o construtor privado garante, e `of` recusa.
  *

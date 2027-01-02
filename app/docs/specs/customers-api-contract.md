@@ -6,7 +6,7 @@
 
 ## Purpose
 
-MS Customers é fonte de verdade do cadastro de clientes ([`app/customers/CONTEXT.md`](../../customers/CONTEXT.md)). Ele participa do pipeline de pedidos de forma **assíncrona**: responde à task de Customer Enrichment por worker-polling e publica o resultado em Kafka (contrato em [`processing-steps-kafka-integration.md`](./processing-steps-kafka-integration.md)).
+MS Customers é fonte de verdade do cadastro de clientes ([`app/customers/GLOSSARY.md`](../../customers/GLOSSARY.md)). Ele participa do pipeline de pedidos de forma **assíncrona**: responde à task de Customer Enrichment por worker-polling e publica o resultado em Kafka (contrato em [`processing-steps-kafka-integration.md`](./processing-steps-kafka-integration.md)).
 
 Existe uma única exceção síncrona em todo o sistema — o **Customers Lookup**, usado por um consumidor só:
 
@@ -23,7 +23,7 @@ Existe uma única exceção síncrona em todo o sistema — o **Customers Lookup
 Recebe um `customer_id` e devolve o WhatsApp Phone atual. Uma chamada por notificação a enviar; volume é baixo (uma por mudança de status de Order), não justifica cache.
 
 - Cliente inexistente e cliente sem WhatsApp Phone são respostas distintas: a primeira é Customer Not Found, a segunda é um cliente que não pode ser notificado por este canal.
-- Não devolve status do cliente: o cadastro não tem estado ([`Customer Status`](../../customers/CONTEXT.md) é registrado como termo explicitamente inexistente).
+- Não devolve status do cliente: o cadastro não tem estado ([`Customer Status`](../../customers/GLOSSARY.md) é registrado como termo explicitamente inexistente).
 
 ## Failure semantics
 

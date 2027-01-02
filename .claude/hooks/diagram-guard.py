@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stop: avisa se spec/ADR/CONTEXT mudaram sem o diagrama correspondente.
+"""Stop: avisa se spec/ADR/GLOSSARY mudaram sem o diagrama correspondente.
 
 Regra de workflow: diagrama e documentacao, nao ilustracao. Spec ou ADR que
 muda sem o diagrama deixa o .drawio.svg mentindo, e ninguem revisa SVG.
@@ -10,10 +10,10 @@ import json, subprocess, sys
 
 # arquivo tocado -> diagramas que provavelmente precisam acompanhar
 MAP = [
-    ("app/CONTEXT-MAP.md",        ["c4-l1-system-context", "c4-l2-containers"]),
+    ("app/GLOSSARY-MAP.md",        ["c4-l1-system-context", "c4-l2-containers"]),
     ("app/docs/specs/",           ["c4-l2-containers", "project-roadmap"]),
     ("app/docs/adr/",             ["c4-l2-containers", "project-roadmap"]),
-    ("/CONTEXT.md",               ["c4-l1-system-context", "project-roadmap"]),
+    ("/GLOSSARY.md",               ["c4-l1-system-context", "project-roadmap"]),
     ("app/order/docs/adr/",       ["c4-l3-order-components", "project-roadmap"]),
 ]
 
