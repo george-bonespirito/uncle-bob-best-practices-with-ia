@@ -3,7 +3,7 @@ package com.bonespirito.stock.domain
 import java.util.UUID
 
 /**
- * Stock Reservation (CONTEXT.md): compromisso de unidades de um ou mais SKUs, com
+ * Stock Reservation (GLOSSARY.md): compromisso de unidades de um ou mais SKUs, com
  * identidade própria — o `stockReservationId` que a compensação recebe para liberar.
  * Não há expiração: nenhum campo de tempo existe aqui de propósito.
  */

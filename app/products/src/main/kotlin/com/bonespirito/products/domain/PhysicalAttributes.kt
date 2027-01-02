@@ -3,7 +3,7 @@ package com.bonespirito.products.domain
 import java.math.BigDecimal
 
 /**
- * Peso e dimensões do Product, obrigatórios no cadastro (CONTEXT.md): peso
+ * Peso e dimensões do Product, obrigatórios no cadastro (GLOSSARY.md): peso
  * restringe carga por limite de eixo, cubagem por espaço — um Product sem
  * eles é inútil pro Route. Nunca vão pro Product Snapshot: o Order não
  * roteiriza. Unidades não são decididas no glossário; a fatia modela a

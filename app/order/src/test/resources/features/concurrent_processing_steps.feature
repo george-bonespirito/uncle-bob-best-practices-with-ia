@@ -9,7 +9,7 @@ Feature: Concorrência entre as tasks de Data Enrichment no mesmo Order
   # sobre o mesmo Order vive dentro da Data Enrichment, que é um fork-join de
   # Customer Enrichment, Product Enrichment e Pricing.
   # Resultado de enriquecimento só chega com o Order em PROCESSING: PENDING é
-  # "workflow ainda não disparado" (CONTEXT.md). Ver ADR order/0021.
+  # "workflow ainda não disparado" (GLOSSARY.md). Ver ADR order/0021.
 
   Scenario: Duas tasks concorrentes de enriquecimento não perdem a escrita uma da outra
     Given um Order "#123" em "PROCESSING" na versão 1

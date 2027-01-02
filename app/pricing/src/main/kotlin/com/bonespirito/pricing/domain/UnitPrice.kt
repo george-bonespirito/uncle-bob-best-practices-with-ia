@@ -4,7 +4,7 @@ import java.math.BigDecimal
 
 /**
  * Preço de venda de um SKU, em moeda única, igual para todos os clientes
- * (CONTEXT.md): o preço é do produto, não da relação comercial. Zero é um
+ * (GLOSSARY.md): o preço é do produto, não da relação comercial. Zero é um
  * preço válido e não é ausência — Price Not Found é outra coisa, decidida
  * pelo enriquecimento, não pelo valor.
  */

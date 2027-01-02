@@ -2,7 +2,7 @@ Feature: Pricing Enrichment do Order
 
   A Processing Step do Order que este contexto executa: dado um SKU, devolve
   Unit Price e Currency. O preço é do produto, não da relação comercial — vale
-  para todos os clientes igualmente (CONTEXT.md). Price Not Found é a única
+  para todos os clientes igualmente (GLOSSARY.md). Price Not Found é a única
   falha de negócio, e zero é um preço válido, não ausência.
 
   Scenario: Enrichment devolve o Unit Price do SKU

@@ -3,7 +3,7 @@ Feature: Reservation Release
   Liberação de uma Stock Reservation, devolvendo as unidades ao Available
   Quantity. Acontece só por ação compensatória explícita, identificada pelo
   stockReservationId. Liberar um id já liberado é no-op, não erro. Não há
-  expiração automática (CONTEXT.md, ADR order/0014).
+  expiração automática (GLOSSARY.md, ADR order/0014).
 
   Scenario: A liberação devolve as unidades ao Available Quantity sem mexer no Stock Balance
     Given um SKU "SKU-1" com Stock Balance 10

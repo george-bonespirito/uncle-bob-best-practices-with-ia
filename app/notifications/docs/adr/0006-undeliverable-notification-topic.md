@@ -1,6 +1,6 @@
 # Tópico `notification.undeliverable`: schema próprio, sem PII, métrica própria
 
-O DLT do Notifications existia como decisão e não tinha tópico. Três documentos afirmam que ele existe — `CONTEXT.md` (termo **Undeliverable Notification**), [ADR 0004](./0004-notifiable-statuses-and-idempotency.md) ("retry curto e, esgotado, DLT") e [ADR 0003](./0003-lookup-contact-at-send-time.md) (Customers fora do ar) — e a [ADR 0002](./0002-meta-cloud-api-for-whatsapp.md) já tinha sinalizado a lacuna textualmente. Nenhuma nomeava o tópico, nenhuma dizia o que vai dentro.
+O DLT do Notifications existia como decisão e não tinha tópico. Três documentos afirmam que ele existe — `GLOSSARY.md` (termo **Undeliverable Notification**), [ADR 0004](./0004-notifiable-statuses-and-idempotency.md) ("retry curto e, esgotado, DLT") e [ADR 0003](./0003-lookup-contact-at-send-time.md) (Customers fora do ar) — e a [ADR 0002](./0002-meta-cloud-api-for-whatsapp.md) já tinha sinalizado a lacuna textualmente. Nenhuma nomeava o tópico, nenhuma dizia o que vai dentro.
 
 Virou urgente porque a infra foi declarar as 10 identidades e ACLs da fase 2 da ADR-024: a contagem de tópicos era 15 (7 resultado + 7 `.dlt` + CDC) e faltava este.
 

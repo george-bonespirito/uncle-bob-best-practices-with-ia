@@ -6,7 +6,7 @@ O contrato do MS Route devolve `routeId`, `trackingCode` e `estimatedDelivery`. 
 
 Não existem `SHIPPED`, `DELIVERED` nem evento de progresso de entrega. O `trackingCode` é dado repassado ao cliente para consultar **na transportadora** — não é estado deste sistema.
 
-Acrescentar estados de entrega mudaria o ciclo de vida do Order inteiro, não o contrato do Route: os status estão no [glossário do Order](../../CONTEXT.md), o `status_change_notification.feature` notifica sobre eles, e o MS Notifications dispara em cada mudança. Seria funcionalidade nova, com origem de evento nova — a transportadora —, que este sistema não integra.
+Acrescentar estados de entrega mudaria o ciclo de vida do Order inteiro, não o contrato do Route: os status estão no [glossário do Order](../../GLOSSARY.md), o `status_change_notification.feature` notifica sobre eles, e o MS Notifications dispara em cada mudança. Seria funcionalidade nova, com origem de evento nova — a transportadora —, que este sistema não integra.
 
 ## `Estimated Delivery` é Snapshot, não promessa
 

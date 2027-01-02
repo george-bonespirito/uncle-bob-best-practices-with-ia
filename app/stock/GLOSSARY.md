@@ -21,7 +21,7 @@ A Processing Step do Order que este contexto executa: dado o conjunto de itens a
 _Avoid_: consulta de estoque (não é consulta, é reserva), verificação de disponibilidade, Data Enrichment (a Stock Validation vem depois e não é enriquecimento)
 
 **Out of Stock**:
-Available Quantity insuficiente para a quantidade pedida de um item. É condição **transitória** — o SKU volta a ter estoque quando chega reposição, e é exatamente isso que distingue Out of Stock de [Product `INACTIVE`](../products/CONTEXT.md), que é permanente. Os dois têm desfechos opostos no Order de propósito.
+Available Quantity insuficiente para a quantidade pedida de um item. É condição **transitória** — o SKU volta a ter estoque quando chega reposição, e é exatamente isso que distingue Out of Stock de [Product `INACTIVE`](../products/GLOSSARY.md), que é permanente. Os dois têm desfechos opostos no Order de propósito.
 _Avoid_: produto indisponível (colide com `INACTIVE`), sem estoque como sinônimo de descontinuado, ruptura
 
 **Partial Quantity**:

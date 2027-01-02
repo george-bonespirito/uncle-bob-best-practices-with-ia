@@ -53,7 +53,7 @@ Soma de `unit_price × quantity` dos Order Items `FULFILLED`. **Derivado, nunca 
 _Avoid_: total_amount (não existe como coluna), valor do pedido (ambíguo entre com e sem itens não atendidos), subtotal
 
 **Out of Stock**:
-Falha da Stock Validation por [Available Quantity](../stock/CONTEXT.md) insuficiente. É a única falha de cadastro que **cancela** o Order: `Product Not Found` e `Price Not Found` esperam em `AWAITING_MASTER_DATA`, produto `INACTIVE` deixa o item de fora, e Out of Stock cancela o pedido inteiro. A diferença é que falta de estoque é **transitória** — ver [[0014-out-of-stock-cancels-order]].
+Falha da Stock Validation por [Available Quantity](../stock/GLOSSARY.md) insuficiente. É a única falha de cadastro que **cancela** o Order: `Product Not Found` e `Price Not Found` esperam em `AWAITING_MASTER_DATA`, produto `INACTIVE` deixa o item de fora, e Out of Stock cancela o pedido inteiro. A diferença é que falta de estoque é **transitória** — ver [[0014-out-of-stock-cancels-order]].
 _Avoid_: produto indisponível (colide com `INACTIVE`), sem estoque como motivo de item (não existe: falta de estoque não gera `NOT_FULFILLED`, cancela o Order), ruptura
 
 **Partial Fulfillment**:
@@ -61,7 +61,7 @@ Order que segue o fluxo com parte dos seus Order Items marcados `NOT_FULFILLED`.
 _Avoid_: pedido parcial, entrega parcial (é do Route/entrega, não deste contexto), backorder (implica atender depois, que não existe aqui)
 
 **Snapshot**:
-Cópia denormalizada de dado de outro bounded context (Customer, Product, preço), gravada no Order/Order Item no momento da Data Enrichment. Não é fonte de verdade — [Customers](../customers/CONTEXT.md)/Products continuam donos do dado real; o snapshot só existe pra o Order não precisar consultar outro MS depois de enriquecido. Carrega dado de negócio do pedido (nome, documento, endereço de entrega, Name e Category do produto) — nunca a Description do produto, que fica no [Products](../products/CONTEXT.md), nem dado de contato, que precisa estar atualizado no momento de uso e por isso é consultado direto no dono.
+Cópia denormalizada de dado de outro bounded context (Customer, Product, preço), gravada no Order/Order Item no momento da Data Enrichment. Não é fonte de verdade — [Customers](../customers/GLOSSARY.md)/Products continuam donos do dado real; o snapshot só existe pra o Order não precisar consultar outro MS depois de enriquecido. Carrega dado de negócio do pedido (nome, documento, endereço de entrega, Name e Category do produto) — nunca a Description do produto, que fica no [Products](../products/GLOSSARY.md), nem dado de contato, que precisa estar atualizado no momento de uso e por isso é consultado direto no dono.
 _Avoid_: cache (implica invalidação/expiração, que não existe aqui — snapshot é permanente, tirado uma vez; e o Order não mantém cache de dado de outro contexto)
 
 **Import Batch**:

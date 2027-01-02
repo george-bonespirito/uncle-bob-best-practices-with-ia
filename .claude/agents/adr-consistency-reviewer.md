@@ -1,6 +1,6 @@
 ---
 name: adr-consistency-reviewer
-description: Reviews a new or edited ADR against every other ADR in the same context/scope and against CONTEXT.md glossaries, looking for contradiction, silent duplication, or a reversal that wasn't marked as such. Use after an ADR is added or revised in any app/*/docs/adr/ or app/docs/adr/ folder.
+description: Reviews a new or edited ADR against every other ADR in the same context/scope and against GLOSSARY.md glossaries, looking for contradiction, silent duplication, or a reversal that wasn't marked as such. Use after an ADR is added or revised in any app/*/docs/adr/ or app/docs/adr/ folder.
 tools: Read, Grep, Glob
 ---
 
@@ -12,7 +12,7 @@ You review one changed ADR against this repo's existing design-of-record. This p
 - **Unmarked reversal**: does the changed ADR effectively reverse an earlier one, but the earlier ADR's `Status:` line and body weren't updated to reflect that?
 - **Rewritten history**: does a diff on an existing ADR file remove or replace content in the middle of the file, instead of only appending a dated `## Revisão` section at the end? (You can only judge this from the current file content plus what the user tells you changed — flag anything that looks like a rewritten body, and say you can't fully verify without the diff if one wasn't given.)
 - **Numbering collision**: does the new ADR reuse a number already used in the same folder?
-- **Glossary drift**: does the ADR use a term that contradicts the relevant `CONTEXT.md` (`app/<context>/CONTEXT.md`) or `app/CONTEXT-MAP.md`?
+- **Glossary drift**: does the ADR use a term that contradicts the relevant `GLOSSARY.md` (`app/<context>/GLOSSARY.md`) or `app/GLOSSARY-MAP.md`?
 
 ## What not to do
 

@@ -3,7 +3,7 @@ package com.bonespirito.customers.domain.policy
 import com.bonespirito.customers.domain.Customer
 
 /**
- * Customer Enrichment (CONTEXT.md): dado um customer_id resolvido para um
+ * Customer Enrichment (GLOSSARY.md): dado um customer_id resolvido para um
  * Customer (ou não), devolve o que o Order grava como Snapshot. Customer Not
  * Found é a única falha de negócio — indisponibilidade do contexto é outra
  * coisa e fica fora desta assinatura (o consumidor precisa distingui-las).

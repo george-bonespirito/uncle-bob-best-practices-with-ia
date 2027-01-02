@@ -11,7 +11,7 @@ Contém **duas coisas sem relação entre si**. Vale saber disso antes de navega
 
 ## Estado atual
 
-Linguagem dos **9 bounded contexts**: resolvida — cada um tem `app/<contexto>/CONTEXT.md`. Item 5 da seção 7 do PRD, fechado.
+Linguagem dos **9 bounded contexts**: resolvida — cada um tem `app/<contexto>/GLOSSARY.md`. Item 5 da seção 7 do PRD, fechado.
 
 Implementação começou em `app/`: Gradle Kotlin DSL (`app/build.gradle.kts`, `app/gradlew`), módulos `:order` e `:notifications` (Kotlin + Gherkin). Os outros 7 contextos ainda são spec/ADR/glossário — sem `src/`.
 
@@ -40,16 +40,16 @@ O Gradle em `app/` roda no `llm-server`, nas imagens `dev` e `qa` (`images/`, AD
 ## Por onde começar a ler
 
 1. **[`app/docs/specs/order-processing-prd.md`](app/docs/specs/order-processing-prd.md)** — o documento central. A **seção 7 ("Partes cinzentas")** é o tracker vivo do que está resolvido e do que falta; é o melhor lugar para retomar o trabalho depois de um tempo longe.
-2. **[`app/CONTEXT-MAP.md`](app/CONTEXT-MAP.md)** — os 9 bounded contexts do sistema e como se relacionam.
-3. **`app/<contexto>/CONTEXT.md`** — glossário do contexto (linguagem ubíqua, termos a evitar). Os 9 existem; mapa em `CONTEXT-MAP.md`.
+2. **[`app/GLOSSARY-MAP.md`](app/GLOSSARY-MAP.md)** — os 9 bounded contexts do sistema e como se relacionam.
+3. **`app/<contexto>/GLOSSARY.md`** — glossário do contexto (linguagem ubíqua, termos a evitar). Os 9 existem; mapa em `GLOSSARY-MAP.md`.
 
 ## Como o design é organizado
 
 ```
 app/
-├── CONTEXT-MAP.md              mapa dos 9 contextos
+├── GLOSSARY-MAP.md             mapa dos 9 contextos
 ├── docs/{adr,specs,diagrams}/  sistema inteiro; C4 em .drawio.svg
-├── <contexto>/CONTEXT.md       glossário — os 9
+├── <contexto>/GLOSSARY.md      glossário — os 9
 ├── order/                      código Gradle + Gherkin + ADRs locais
 └── notifications/              código Gradle + Gherkin + ADRs locais
 ```

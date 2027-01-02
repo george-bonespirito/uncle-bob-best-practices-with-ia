@@ -39,7 +39,7 @@ Envio que falhou definitivamente — Meta fora do ar após retry, ou número inv
 _Avoid_: falha de notificação como falha de pedido, notificação perdida, erro ignorado, `notification.result.dlt` (não é DLT de um resultado — não existe `notification.result`)
 
 **Contact Lookup**:
-Consulta síncrona ao [Customers](../customers/CONTEXT.md) no momento do envio, para obter o WhatsApp Phone atual — nunca do Snapshot do Order, para que troca de número valha imediatamente ([ADR notifications/0003](docs/adr/0003-lookup-contact-at-send-time.md)).
+Consulta síncrona ao [Customers](../customers/GLOSSARY.md) no momento do envio, para obter o WhatsApp Phone atual — nunca do Snapshot do Order, para que troca de número valha imediatamente ([ADR notifications/0003](docs/adr/0003-lookup-contact-at-send-time.md)).
 _Avoid_: telefone do snapshot, contato do pedido, dado congelado
 
 **Delivery Receipt**:

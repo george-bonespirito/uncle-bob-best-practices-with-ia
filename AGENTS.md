@@ -14,7 +14,7 @@ Dois sem relação: `app/` (domínio) e `doc/transcripts/` (pipeline ASR). Skill
 
 ## O domínio Order Processing
 
-9 bounded contexts em `app/`: **Order**, **Customers**, **Products**, **Pricing**, **Stock**, **Contabil**, **Invoice**, **Route**, **Notifications**. Entrada: [`app/CONTEXT-MAP.md`](app/CONTEXT-MAP.md) (relações) → cada contexto tem `CONTEXT.md` (linguagem ubíqua) + `docs/adr/` (decisões locais) + `src/test/resources/features/` (Gherkin). ADRs de sistema em [`app/docs/adr/`](app/docs/adr/). Diagramas C4 editáveis em [`app/docs/diagrams/`](app/docs/diagrams/).
+9 bounded contexts em `app/`: **Order**, **Customers**, **Products**, **Pricing**, **Stock**, **Contabil**, **Invoice**, **Route**, **Notifications**. Entrada: [`app/GLOSSARY-MAP.md`](app/GLOSSARY-MAP.md) (relações) → cada contexto tem `GLOSSARY.md` (linguagem ubíqua) + `docs/adr/` (decisões locais) + `src/test/resources/features/` (Gherkin). ADRs de sistema em [`app/docs/adr/`](app/docs/adr/). Diagramas C4 editáveis em [`app/docs/diagrams/`](app/docs/diagrams/).
 
 Implementado hoje: `:order` (Bulk Import: `ImportOrdersController`, parser CSV, policies, Flyway V1–V5, Actuator só com `/actuator/health`) e `:notifications` (main só tem `NotificationsApplication.kt`). 10 de 11 `.feature` em `@pending` — só `bulk_import` está fora.
 
@@ -68,7 +68,7 @@ Catálogo e regras: [`app/docs/jornadas.md`](app/docs/jornadas.md). Antes de cri
 
 - Política de time (identidade, autoridade, trabalho paralelo, ciclo da tarefa): [`docs/agents/multi-session.md`](docs/agents/multi-session.md)
 - Tracker e triagem: [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)
-- Domain docs: [`app/CONTEXT-MAP.md`](app/CONTEXT-MAP.md), [`app/docs/adr/`](app/docs/adr/), [`app/<ctx>/CONTEXT.md`](app/order/CONTEXT.md)
+- Domain docs: [`app/GLOSSARY-MAP.md`](app/GLOSSARY-MAP.md), [`app/docs/adr/`](app/docs/adr/), [`app/<ctx>/GLOSSARY.md`](app/order/GLOSSARY.md)
 - Skills: `.agents/skills/` (fonte) + symlink `.claude/skills/`
 
 ## Vendor
